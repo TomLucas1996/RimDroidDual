@@ -204,6 +204,7 @@ internal static class DualBridge
             {
                 lastSent = state;
                 sentGroups = groups;
+                sentArchItems = archItems;
                 sentVersion++;
                 Send("{\"v\":" + sentVersion + "," + state.Substring(1));
             }
@@ -320,6 +321,7 @@ internal static class DualBridge
             WriteTabs(w);
             WriteSelection(w, map != null);
             WriteMenu(w);
+            WriteArchitect(w, map != null);
             w.WriteEndObject();
         }
         groups = gizmoGroups;
@@ -543,6 +545,10 @@ internal static class DualBridge
                 case "deselect": Call(Get(pSelector, null), "ClearSelection"); break;
                 case "menuPick": PickMenuOption(Int(c, "id"), Int(c, "i")); break;
                 case "menuClose": CloseMenu(Int(c, "id")); break;
+                case "arch": archOpen = Bool(c, "open"); string cat = Str(c, "cat"); if (cat != null) archCat = cat; break;
+                case "archPick": PickDesignator(Int(c, "i"), Int(c, "v")); break;
+                case "archCancel": Call(Get(pDesignatorManager, null), "Deselect"); break;
+                case "archRotate": RotatePlacing(Int(c, "d")); break;
             }
         }
         catch (Exception e) { Log(5, "command " + cmd + " failed: " + (e.InnerException ?? e)); }
@@ -579,7 +585,11 @@ internal static class DualBridge
     static void ClickGizmo(int index, int version)
     {
         if (version != sentVersion || index < 0 || index >= sentGroups.Count) { Log(4, "gizmo " + index + " is stale"); return; }
-        GizmoGroup group = sentGroups[index];
+        ClickGroup(sentGroups[index]);
+    }
+
+    static void ClickGroup(GizmoGroup group)
+    {
         object g = group.first;
         if (g.GetType().GetField("disabled", All)?.GetValue(g) is bool d && d) return;
         object ev = null;
@@ -604,6 +614,137 @@ internal static class DualBridge
             }
             catch { }
         }
+    }
+
+    // ---- architect (stage 3) -----------------------------------------------------------------------
+    // The build menu's categories and their designators, sent only while the app shows it. Choosing a
+    // designator works as a click on it in the game's menu; placing it stays on the top screen.
+
+    static volatile bool archOpen;
+    static string archCat;
+    static PropertyInfo pDesignatorManager;
+    static IList categoryDefs;
+    static bool archBound;
+    static List<GizmoGroup> archItems = new List<GizmoGroup>();
+    static List<GizmoGroup> sentArchItems = new List<GizmoGroup>();
+
+    static void BindArchitect()
+    {
+        if (archBound) return;
+        archBound = true;
+        pDesignatorManager = tFind?.GetProperty("DesignatorManager", All);
+        Type tCat = FindType("DesignationCategoryDef");
+        if (tCat != null)
+            categoryDefs = game.GetType("Verse.DefDatabase`1")?.MakeGenericType(tCat).GetProperty("AllDefsListForReading", All)?.GetValue(null) as IList;
+        Log(4, "architect: categories=" + (categoryDefs?.Count ?? -1) + " designatorManager=" + (pDesignatorManager != null));
+    }
+
+    static bool BoolProp(object o, string name, bool fallback)
+    {
+        try
+        {
+            object v = o.GetType().GetProperty(name, All)?.GetValue(o);
+            return v is bool b ? b : fallback;
+        }
+        catch { return fallback; }
+    }
+
+    static IEnumerable DesignatorsOf(object cat)
+    {
+        foreach (string name in new[] { "ResolvedAllowedDesignators", "AllResolvedAndIdeoDesignators", "AllResolvedDesignators" })
+        {
+            try { if (cat.GetType().GetProperty(name, All)?.GetValue(cat) is IEnumerable e) return e; } catch { }
+        }
+        try { return cat.GetType().GetField("resolvedDesignators", All)?.GetValue(cat) as IEnumerable; } catch { return null; }
+    }
+
+    static void WriteArchitect(Utf8JsonWriter w, bool inGame)
+    {
+        archItems = new List<GizmoGroup>();
+        if (!inGame) return;
+        BindArchitect();
+        WritePlacing(w);
+        if (!archOpen || categoryDefs == null) return;
+        var cats = new List<object>();
+        foreach (object c in categoryDefs) if (c != null && BoolProp(c, "Visible", true)) cats.Add(c);
+        FieldInfo fOrder = cats.Count > 0 ? cats[0].GetType().GetField("order", All) : null;
+        if (fOrder != null) cats.Sort((a, b) => Convert.ToInt32(fOrder.GetValue(a)).CompareTo(Convert.ToInt32(fOrder.GetValue(b))));
+        object current = null;
+        foreach (object c in cats) if (DefName(c) == archCat) current = c;
+        if (current == null && cats.Count > 0) { current = cats[0]; archCat = DefName(current); }
+        w.WriteStartObject("arch");
+        w.WriteString("cat", archCat ?? "");
+        w.WriteStartArray("cats");
+        foreach (object c in cats)
+        {
+            w.WriteStartObject();
+            w.WriteString("id", DefName(c));
+            w.WriteString("label", Label(c));
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+        w.WriteStartArray("items");
+        IEnumerable designators = current != null ? DesignatorsOf(current) : null;
+        if (designators != null)
+        {
+            foreach (object d in designators)
+            {
+                if (d == null || !BoolProp(d, "Visible", true)) continue;
+                var group = new GizmoGroup { first = d };
+                group.members.Add(d);
+                try { WriteGizmo(w, archItems.Count, group); archItems.Add(group); }
+                catch (Exception e) { LogOnce("archItem", "architect item: " + e.Message); }
+            }
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    static object SelectedDesignator()
+    {
+        object dm = Get(pDesignatorManager, null);
+        try { return dm?.GetType().GetProperty("SelectedDesignator", All)?.GetValue(dm); } catch { return null; }
+    }
+
+    static void WritePlacing(Utf8JsonWriter w)
+    {
+        object des = SelectedDesignator();
+        if (des == null) return;
+        w.WriteStartObject("placing");
+        w.WriteString("label", Label(des));
+        if (PlacingRotField(des) != null) w.WriteBoolean("rot", true);
+        w.WriteEndObject();
+    }
+
+    static FieldInfo PlacingRotField(object des)
+    {
+        for (Type t = des.GetType(); t != null; t = t.BaseType)
+        {
+            FieldInfo f = t.GetField("placingRot", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (f != null) return f;
+        }
+        return null;
+    }
+
+    static void PickDesignator(int index, int version)
+    {
+        if (version != sentVersion || index < 0 || index >= sentArchItems.Count) { Log(4, "architect item " + index + " is stale"); return; }
+        ClickGroup(sentArchItems[index]);
+    }
+
+    // Q / E as in the game: the rotation a building is placed with (Rot4: 0..3, clockwise).
+    static void RotatePlacing(int dir)
+    {
+        object des = SelectedDesignator();
+        FieldInfo f = des != null ? PlacingRotField(des) : null;
+        if (f == null) return;
+        object rot = f.GetValue(des);
+        object asInt = rot.GetType().GetProperty("AsInt", All)?.GetValue(rot);
+        if (!(asInt is int cur)) return;
+        int next = ((cur + (dir < 0 ? 3 : 1)) % 4);
+        ConstructorInfo ctor = rot.GetType().GetConstructor(new[] { typeof(int) });
+        if (ctor == null) return;
+        f.SetValue(des, ctor.Invoke(new object[] { next }));
     }
 
     // ---- float menus (stage 2) ---------------------------------------------------------------------

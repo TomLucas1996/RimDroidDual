@@ -39,7 +39,16 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private final LinearLayout menuPanel, menuList;
     private final TextView menuTitle;
     private int version, menuId;
-    private String lastTabsKey, lastGizmosKey, lastMenuKey;
+    private String lastTabsKey, lastGizmosKey, lastMenuKey, lastArchKey, lastCatsKey;
+    // Architect (stage 3): the build menu on this screen instead of the game's tab window.
+    private static final String ARCHITECT = "Architect";
+    private boolean archMode;
+    private String archCat;
+    private final View gizmoScroll;
+    private final LinearLayout archPanel, archCats, placingBar;
+    private final FlowLayout archItems;
+    private final TextView placingLabel;
+    private final View rotLeft, rotRight;
 
     public DualUiView(Context context, DualUiClient client, Runnable onTouchpad, Runnable onEscape) {
         super(context);
@@ -96,6 +105,36 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         selInfo.setPadding(dp(4), dp(4), dp(4), dp(4));
         addView(selInfo, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        // What is being placed (a building, a zone, an order), with rotation and cancel.
+        placingBar = new LinearLayout(context);
+        placingBar.setOrientation(HORIZONTAL);
+        placingBar.setGravity(Gravity.CENTER_VERTICAL);
+        placingBar.setBackground(rounded(0xFF26344A, dp(8)));
+        placingBar.setPadding(dp(8), dp(4), dp(4), dp(4));
+        placingLabel = text("", 14, TEXT);
+        placingLabel.setSingleLine(true);
+        placingLabel.setEllipsize(TextUtils.TruncateAt.END);
+        placingBar.addView(placingLabel, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView rl = button("⟲", 18);
+        rl.setOnClickListener(v -> command("archRotate", "d", -1));
+        placingBar.addView(rl, new LayoutParams(dp(52), dp(44)));
+        margin(rl, dp(4), 0, 0, 0);
+        TextView rr = button("⟳", 18);
+        rr.setOnClickListener(v -> command("archRotate", "d", 1));
+        placingBar.addView(rr, new LayoutParams(dp(52), dp(44)));
+        margin(rr, dp(4), 0, 0, 0);
+        rotLeft = rl;
+        rotRight = rr;
+        TextView cancel = button("Cancel", 14);
+        cancel.setPadding(dp(14), 0, dp(14), 0);
+        cancel.setOnClickListener(v -> command("archCancel", null, 0));
+        placingBar.addView(cancel, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+        margin(cancel, dp(4), 0, 0, 0);
+        placingBar.setVisibility(GONE);
+        LayoutParams plp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.setMargins(0, dp(4), 0, 0);
+        addView(placingBar, plp);
+
         // Commands of the selection.
         FrameLayout middle = new FrameLayout(context);
         middle.setBackground(rounded(PANEL, dp(8)));
@@ -104,9 +143,27 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         gizmos.setPadding(dp(6), dp(6), dp(6), dp(6));
         scroll.addView(gizmos);
         middle.addView(scroll);
+        gizmoScroll = scroll;
         status = text("Waiting for the game…", 14, DIM);
         status.setGravity(Gravity.CENTER);
         middle.addView(status, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // The architect: categories on the left, their designators on the right.
+        archPanel = new LinearLayout(context);
+        archPanel.setOrientation(HORIZONTAL);
+        archPanel.setPadding(dp(6), dp(6), dp(6), dp(6));
+        ScrollView catScroll = new ScrollView(context);
+        archCats = new LinearLayout(context);
+        archCats.setOrientation(VERTICAL);
+        catScroll.addView(archCats);
+        archPanel.addView(catScroll, new LayoutParams(dp(150), ViewGroup.LayoutParams.MATCH_PARENT));
+        ScrollView itemScroll = new ScrollView(context);
+        archItems = new FlowLayout(context, dp(6));
+        archItems.setPadding(dp(6), 0, 0, 0);
+        itemScroll.addView(archItems);
+        archPanel.addView(itemScroll, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        archPanel.setVisibility(GONE);
+        middle.addView(archPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
         // A float menu of the game (stage 2): its options as a list over the commands.
         menuPanel = new LinearLayout(context);
         menuPanel.setOrientation(VERTICAL);
@@ -184,6 +241,90 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         renderGizmos(s != null && inGame ? s.optJSONArray("gizmos") : null);
         renderTabs(s != null && inGame ? s.optJSONArray("tabs") : null);
         renderMenu(s != null ? s.optJSONObject("menu") : null);
+        renderPlacing(s != null && inGame ? s.optJSONObject("placing") : null);
+        JSONObject arch = s != null && inGame && archMode ? s.optJSONObject("arch") : null;
+        if (inGame && archMode && arch == null) sendArch();   // the game side restarted: tell it again
+        renderArch(arch);
+        boolean showArch = inGame && archMode;
+        archPanel.setVisibility(showArch ? VISIBLE : GONE);
+        gizmoScroll.setVisibility(showArch ? GONE : VISIBLE);
+    }
+
+    private void setArchMode(boolean on) {
+        archMode = on;
+        lastTabsKey = null;   // the Architect tab's highlight
+        sendArch();
+        render(client.lastState());
+    }
+
+    private void sendArch() {
+        JSONObject c = DualUiClient.obj("c", "arch");
+        try {
+            c.put("open", archMode);
+            if (archCat != null) c.put("cat", archCat);
+        } catch (JSONException ignored) {}
+        client.sendCommand(c);
+    }
+
+    private void renderPlacing(JSONObject p) {
+        placingBar.setVisibility(p != null ? VISIBLE : GONE);
+        if (p == null) return;
+        placingLabel.setText(p.optString("label"));
+        int rot = p.optBoolean("rot") ? VISIBLE : GONE;
+        rotLeft.setVisibility(rot);
+        rotRight.setVisibility(rot);
+    }
+
+    private void renderArch(JSONObject arch) {
+        if (arch == null) return;
+        archCat = arch.optString("cat", archCat);
+        JSONArray cats = arch.optJSONArray("cats");
+        String catsKey = (cats != null ? cats.toString() : "") + "|" + archCat;
+        if (!catsKey.equals(lastCatsKey)) {
+            lastCatsKey = catsKey;
+            archCats.removeAllViews();
+            if (cats != null) for (int i = 0; i < cats.length(); i++) {
+                JSONObject c = cats.optJSONObject(i);
+                if (c == null) continue;
+                final String id = c.optString("id");
+                TextView b = button(c.optString("label"), 14);
+                b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+                b.setPadding(dp(10), 0, dp(6), 0);
+                b.setSingleLine(true);
+                b.setEllipsize(TextUtils.TruncateAt.END);
+                b.setBackground(rounded(id.equals(archCat) ? ACTIVE : BUTTON, dp(6)));
+                b.setOnClickListener(x -> { archCat = id; sendArch(); });
+                archCats.addView(b, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
+                margin(b, 0, 0, 0, dp(4));
+            }
+        }
+        JSONArray items = arch.optJSONArray("items");
+        String key = items != null ? items.toString() : "";
+        if (key.equals(lastArchKey)) return;
+        lastArchKey = key;
+        archItems.removeAllViews();
+        if (items == null) return;
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject g = items.optJSONObject(i);
+            if (g == null) continue;
+            final String label = g.optString("label");
+            TextView b = button(label, 12);
+            b.setMaxLines(3);
+            b.setEllipsize(TextUtils.TruncateAt.END);
+            final boolean disabled = g.optBoolean("disabled");
+            if (disabled) b.setAlpha(0.4f);
+            final int index = g.optInt("i");
+            final String reason = g.optString("reason", "");
+            final String desc = g.optString("desc", "");
+            b.setOnClickListener(x -> {
+                if (disabled) { toast(!reason.isEmpty() ? reason : label); return; }
+                JSONObject c = DualUiClient.obj("c", "archPick");
+                try { c.put("i", index).put("v", version); } catch (JSONException ignored) {}
+                client.sendCommand(c);
+            });
+            b.setOnLongClickListener(x -> { toast(!desc.isEmpty() ? desc : label); return true; });
+            archItems.addView(b, new ViewGroup.LayoutParams(dp(112), dp(60)));
+        }
     }
 
     private void renderMenu(JSONObject menu) {
@@ -253,7 +394,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     }
 
     private void renderTabs(JSONArray list) {
-        String key = list != null ? list.toString() : "";
+        String key = (list != null ? list.toString() : "") + archMode;
         if (key.equals(lastTabsKey)) return;
         lastTabsKey = key;
         tabs.removeAllViews();
@@ -264,10 +405,13 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
             TextView b = button(t.optString("label"), 13);
             b.setSingleLine(true);
             b.setPadding(dp(14), 0, dp(14), 0);
-            b.setBackground(rounded(t.optBoolean("active") ? ACTIVE : BUTTON, dp(6)));
-            if (t.optBoolean("disabled")) b.setAlpha(0.4f);
             final String id = t.optString("id");
+            boolean active = ARCHITECT.equals(id) ? archMode : t.optBoolean("active");
+            b.setBackground(rounded(active ? ACTIVE : BUTTON, dp(6)));
+            if (t.optBoolean("disabled")) b.setAlpha(0.4f);
             b.setOnClickListener(x -> {
+                if (ARCHITECT.equals(id)) { setArchMode(!archMode); return; }
+                if (archMode) setArchMode(false);
                 JSONObject c = DualUiClient.obj("c", "tab");
                 try { c.put("id", id); } catch (JSONException ignored) {}
                 client.sendCommand(c);

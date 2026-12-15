@@ -50,7 +50,10 @@ public final class DualUiClient {
     private volatile boolean hideTop;
     private volatile Socket socket;
     private volatile OutputStream out;
-    private JSONObject lastState;
+    private volatile JSONObject lastState;
+
+    /** The latest state from the game (null before the first). */
+    public JSONObject lastState() { return lastState; }
 
     public void setListener(Listener l) {
         listener = l;
