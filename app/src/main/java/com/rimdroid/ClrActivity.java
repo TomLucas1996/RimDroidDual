@@ -271,6 +271,10 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
         // (GamepadHandler); 1.7 had no gamepad at all. Sticks and triggers come as generic motion to
         // the focused view only, so the surface takes focus.
         gamepad = new com.rimdroid.input.GamepadHandler(this, input.controls);
+        // Dual screen (AYN Thor): the controls on the second display, the game alone on this one.
+        if (SecondScreenControls.enabledFor(instanceName))
+            secondScreen = new SecondScreenControls(this, input.controls, instanceName,
+                    input.controls::setElementsSuppressed);
         surface.setFocusable(true);
         surface.setFocusableInTouchMode(true);
         surface.requestFocus();
@@ -555,7 +559,10 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
         inputManager = (android.hardware.input.InputManager) getSystemService(INPUT_SERVICE);
         if (inputManager != null) inputManager.registerInputDeviceListener(padListener, null);
         refreshGamepadControls();
+        if (secondScreen != null) secondScreen.start();
     }
+
+    private SecondScreenControls secondScreen;
 
     @Override protected void onPause() {
         resumed = false;
@@ -565,6 +572,7 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
         android.view.Choreographer.getInstance().removeFrameCallback(cursorWarp);
         if (inputManager != null) inputManager.unregisterInputDeviceListener(padListener);
         if (input != null) input.controls.resetAll();   // nothing stays held while away
+        if (secondScreen != null) secondScreen.stop();
         ui.removeCallbacks(fpsTextTick);
         if (perfHandler != null) perfHandler.removeCallbacks(perfTick);
     }
