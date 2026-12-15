@@ -153,7 +153,19 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         status.setGravity(Gravity.CENTER);
         middle.addView(status, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         // The architect: categories on the left, their designators on the right.
-        archPanel = new LinearLayout(context);
+        archPanel = new LinearLayout(context) {
+            // The categories take what the tiles leave: as many whole columns of tiles as fit (the
+            // categories at least 150 dp wide), and no empty strip right of the tiles.
+            @Override protected void onMeasure(int wSpec, int hSpec) {
+                int total = MeasureSpec.getSize(wSpec) - getPaddingLeft() - getPaddingRight();
+                int tile = dp(TILE_W), gap = dp(6), pad = dp(6), minCat = dp(150);
+                int cols = Math.max(1, (total - minCat - pad + gap) / (tile + gap));
+                int items = pad + cols * tile + (cols - 1) * gap;
+                View cat = getChildAt(0);
+                if (cat != null) cat.getLayoutParams().width = Math.max(minCat, total - items);
+                super.onMeasure(wSpec, hSpec);
+            }
+        };
         archPanel.setOrientation(HORIZONTAL);
         archPanel.setPadding(dp(6), dp(6), dp(6), dp(6));
         ScrollView catScroll = new ScrollView(context);
