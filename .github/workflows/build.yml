@@ -85,8 +85,19 @@ jobs:
         if: github.repository_owner != 'udarmolota'
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: rimdroid-fork-debug-keystore-v1
+          path: ~/rimdroid-debug.keystore
+          key: rimdroid-fork-debug-keystore-v2
+
+      - name: Use the fixed debug signing key
+        if: github.repository_owner != 'udarmolota'
+        run: |
+          KS="$HOME/rimdroid-debug.keystore"
+          if [ ! -f "$KS" ]; then
+            keytool -genkeypair -v -keystore "$KS" -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          echo "ORG_GRADLE_PROJECT_rimdroidDebugKeystore=$KS" >> "$GITHUB_ENV"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

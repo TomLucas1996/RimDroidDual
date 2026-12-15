@@ -56,6 +56,19 @@ android {
         }
     }
 
+    // Forks' CI: one fixed debug key (made and cached by the workflow), so each test build
+    // installs over the last one. Without the property the usual ~/.android/debug.keystore is used.
+    if (project.findProperty("rimdroidDebugKeystore")) {
+        signingConfigs {
+            debug {
+                storeFile file(project.findProperty("rimdroidDebugKeystore"))
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
