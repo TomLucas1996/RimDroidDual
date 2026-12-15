@@ -104,7 +104,7 @@ public final class DualUiClient {
     private void loop() {
         boolean loggedWait = false;
         while (running) {
-            try (Socket s = new Socket(InetAddress.getLoopbackAddress(), PORT)) {
+            try (Socket s = new Socket(InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), PORT)) {
                 s.setTcpNoDelay(true);
                 socket = s;
                 OutputStream os = s.getOutputStream();

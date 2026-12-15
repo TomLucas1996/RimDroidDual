@@ -179,7 +179,15 @@ internal static class DualBridge
     {
         try
         {
-            if (!Bind()) return;
+            if (!Bind())
+            {
+                // Still loading or in the main menu: tell the app so, once per connection.
+                const string menu = "{\"t\":\"state\",\"inGame\":false}";
+                bool linked;
+                lock (gate) linked = clientStream != null;
+                if (linked && lastSent != menu) { lastSent = menu; Send(menu); }
+                return;
+            }
             List<JsonElement> todo = null;
             lock (gate)
             {
@@ -227,6 +235,9 @@ internal static class DualBridge
             }
             if (game == null) return false;
         }
+        // Nothing below may run before the game has loaded its defs: touching a DefOf class (or the
+        // def lists) that early initialises it empty, and the bridge would find no tabs.
+        if (!DefsLoaded()) return false;
         tFind = game.GetType("Verse.Find");
         tThing = game.GetType("Verse.Thing");
         tGizmo = game.GetType("Verse.Gizmo");
@@ -245,14 +256,26 @@ internal static class DualBridge
             Type db = game.GetType("Verse.DefDatabase`1")?.MakeGenericType(tMainButtonDef);
             mainButtonDefs = db?.GetProperty("AllDefsListForReading", All)?.GetValue(null) as IList;
             fButtonVisible = tMainButtonDef.GetField("buttonVisible", All);
-            Type defOf = FindType("MainButtonDefOf");
-            inspectDef = defOf?.GetField("Inspect", All)?.GetValue(null);
+            FieldInfo fDefName = game.GetType("Verse.Def")?.GetField("defName", All);
+            if (mainButtonDefs != null && fDefName != null)
+                foreach (object d in mainButtonDefs)
+                    if ((fDefName.GetValue(d) as string) == "Inspect") { inspectDef = d; break; }
         }
         if (pCurrentMap == null || pSelector == null || mainButtonDefs == null) return false;
         bound = true;
         Log(4, "bound to " + game.GetName().Name + ": tabs=" + mainButtonDefs.Count + " event=" + (tEvent != null)
             + " reverseDesignators=" + (pReverseDesignators != null) + " inspect=" + (inspectDef != null));
         return true;
+    }
+
+    static PropertyInfo pProgramState;
+
+    /** True once the game has reached a map (Verse.Current.ProgramState == Playing): defs are loaded by then. */
+    static bool DefsLoaded()
+    {
+        if (pProgramState == null) pProgramState = game.GetType("Verse.Current")?.GetProperty("ProgramState", All);
+        object st = pProgramState?.GetValue(null);
+        return st != null && st.ToString() == "Playing";
     }
 
     static Type FindType(string simpleName)
