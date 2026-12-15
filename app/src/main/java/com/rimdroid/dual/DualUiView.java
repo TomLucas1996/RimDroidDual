@@ -180,7 +180,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
             b.setOnClickListener(x -> {
                 if (disabled) { if (!reason.isEmpty()) toast(reason); return; }
                 JSONObject c = DualUiClient.obj("c", "gizmo");
-                try { c.put("i", index).put("v", version); }   // the latest state: same commands catch (JSONException ignored) {}
+                try { c.put("i", index).put("v", version); } catch (JSONException ignored) {}   // the latest state: same commands
                 client.sendCommand(c);
             });
             b.setOnLongClickListener(x -> { toast(!desc.isEmpty() ? desc : label); return true; });
