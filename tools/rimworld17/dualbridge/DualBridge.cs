@@ -37,7 +37,7 @@ internal static class StartupHook
     }
 }
 
-internal static class DualBridge
+internal static partial class DualBridge
 {
     const string Tag = "RimDroid/DualBridge";
     const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
@@ -324,6 +324,8 @@ internal static class DualBridge
             WriteSelection(w, map != null);
             WriteMenu(w);
             WriteArchitect(w, map != null);
+            WritePanelTabs(w);
+            WritePanel(w, map);
             w.WriteEndObject();
         }
         groups = gizmoGroups;
@@ -387,6 +389,8 @@ internal static class DualBridge
         {
             object first = selected[0];
             w.WriteString("label", count == 1 ? Label(first) : Label(first) + " (+" + (count - 1) + ")");
+            if (tPawn == null) tPawn = game.GetType("Verse.Pawn");
+            if (count == 1 && tPawn != null && tPawn.IsInstanceOfType(first)) w.WriteBoolean("pawn", true);
             if (count == 1)
             {
                 string info = null;
@@ -552,6 +556,8 @@ internal static class DualBridge
                 case "archPick": PickDesignator(Int(c, "i"), Int(c, "v")); break;
                 case "archCancel": Call(Get(pDesignatorManager, null), "Deselect"); break;
                 case "archRotate": RotatePlacing(Int(c, "d")); break;
+                case "panel": panelOpen = Str(c, "id"); break;
+                case "cell": PanelCell(c); break;
                 case "icon": QueueIcon(Int(c, "id")); break;
             }
         }

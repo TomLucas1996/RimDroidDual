@@ -43,6 +43,12 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     // Architect (stage 3): the build menu on this screen instead of the game's tab window.
     private static final String ARCHITECT = "Architect";
     private boolean archMode;
+    // The game's table windows and the colonist's details (stage 3): a tab's defName or "Info"; null: none.
+    private static final String INFO = "Info";
+    private String panelMode;
+    private final java.util.Set<String> panelTabs = new java.util.HashSet<>();
+    private final DualPanelView panelView;
+    private final TextView infoButton;
     private String archCat;
     private final View gizmoScroll;
     private final LinearLayout archPanel, archCats, placingBar;
@@ -85,6 +91,10 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         selLabel.setEllipsize(TextUtils.TruncateAt.END);
         selLabel.setPadding(dp(8), 0, dp(8), 0);
         top.addView(selLabel, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        infoButton = button("Info", 13);
+        infoButton.setOnClickListener(v -> setPanelMode(INFO.equals(panelMode) ? null : INFO));
+        top.addView(infoButton, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+        infoButton.setPadding(dp(12), 0, dp(12), 0);
         deselect = button("✕", 16);
         deselect.setOnClickListener(v -> command("deselect", null, 0));
         top.addView(deselect, new LayoutParams(dp(44), dp(44)));
@@ -180,6 +190,9 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         archPanel.addView(itemScroll, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         archPanel.setVisibility(GONE);
         middle.addView(archPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        panelView = new DualPanelView(context, client);
+        panelView.setVisibility(GONE);
+        middle.addView(panelView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // A float menu of the game (stage 2): its options as a list over the commands.
         menuPanel = new LinearLayout(context);
@@ -229,6 +242,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         // The game side numbers icons anew for each connection.
         icons.clear(); noIcon.clear(); requested.clear(); waiting.clear();
         lastGizmosKey = lastArchKey = null;
+        panelView.reset();
         if (!connected) render(null);
     }
 
@@ -254,6 +268,9 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         int count = sel != null ? sel.optInt("count") : 0;
         selLabel.setText(count > 0 ? sel.optString("label") : (inGame ? "Nothing selected" : ""));
         deselect.setVisibility(count > 0 ? VISIBLE : INVISIBLE);
+        boolean pawn = sel != null && sel.optBoolean("pawn");
+        infoButton.setVisibility(inGame && (pawn || INFO.equals(panelMode)) ? VISIBLE : GONE);
+        infoButton.setBackground(rounded(INFO.equals(panelMode) ? ACTIVE : BUTTON, dp(6)));
         String info = sel != null ? sel.optString("info", "") : "";
         selInfo.setText(info);
         selInfo.setVisibility(info.isEmpty() ? GONE : VISIBLE);
@@ -267,11 +284,35 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         renderArch(arch);
         boolean showArch = inGame && archMode;
         archPanel.setVisibility(showArch ? VISIBLE : GONE);
-        gizmoScroll.setVisibility(showArch ? GONE : VISIBLE);
+
+        JSONArray tabsNative = s != null ? s.optJSONArray("panels") : null;
+        panelTabs.clear();
+        if (tabsNative != null) for (int i = 0; i < tabsNative.length(); i++) panelTabs.add(tabsNative.optString(i));
+        boolean showPanel = inGame && panelMode != null;
+        JSONObject panel = showPanel ? s.optJSONObject("panel") : null;
+        if (showPanel && (panel == null || !panelMode.equals(panel.optString("id")))) { sendPanel(); panel = null; }
+        if (showPanel) panelView.render(panel);
+        panelView.setVisibility(showPanel ? VISIBLE : GONE);
+        gizmoScroll.setVisibility(showArch || showPanel ? GONE : VISIBLE);
+    }
+
+    private void setPanelMode(String id) {
+        panelMode = id;
+        if (id != null && archMode) { archMode = false; sendArch(); }
+        lastTabsKey = null;
+        sendPanel();
+        render(client.lastState());
+    }
+
+    private void sendPanel() {
+        JSONObject c = DualUiClient.obj("c", "panel");
+        try { c.put("id", panelMode != null ? panelMode : JSONObject.NULL); } catch (JSONException ignored) {}
+        client.sendCommand(c);
     }
 
     private void setArchMode(boolean on) {
         archMode = on;
+        if (on && panelMode != null) { panelMode = null; sendPanel(); }
         lastTabsKey = null;   // the Architect tab's highlight
         sendArch();
         render(client.lastState());
@@ -380,7 +421,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     }
 
     private void renderTabs(JSONArray list) {
-        String key = (list != null ? list.toString() : "") + archMode;
+        String key = (list != null ? list.toString() : "") + archMode + panelMode + panelTabs;
         if (key.equals(lastTabsKey)) return;
         lastTabsKey = key;
         tabs.removeAllViews();
@@ -392,12 +433,14 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
             b.setSingleLine(true);
             b.setPadding(dp(14), 0, dp(14), 0);
             final String id = t.optString("id");
-            boolean active = ARCHITECT.equals(id) ? archMode : t.optBoolean("active");
+            boolean active = ARCHITECT.equals(id) ? archMode : panelTabs.contains(id) ? id.equals(panelMode) : t.optBoolean("active");
             b.setBackground(rounded(active ? ACTIVE : BUTTON, dp(6)));
             if (t.optBoolean("disabled")) b.setAlpha(0.4f);
             b.setOnClickListener(x -> {
                 if (ARCHITECT.equals(id)) { setArchMode(!archMode); return; }
+                if (panelTabs.contains(id)) { setPanelMode(id.equals(panelMode) ? null : id); return; }
                 if (archMode) setArchMode(false);
+                if (panelMode != null) setPanelMode(null);
                 JSONObject c = DualUiClient.obj("c", "tab");
                 try { c.put("id", id); } catch (JSONException ignored) {}
                 client.sendCommand(c);
