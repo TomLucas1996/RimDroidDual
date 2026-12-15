@@ -109,6 +109,7 @@ internal static class DualBridge
                         clientStream = s;
                         clientGeneration++;
                         lastSent = null;
+                        ResetIcons();
                     }
                     hideTopWanted = Bool(msg, "hideTop");
                     Log(4, "client connected (hideTop=" + hideTopWanted + ")");
@@ -194,6 +195,7 @@ internal static class DualBridge
                 if (commands.Count > 0) { todo = new List<JsonElement>(commands); commands.Clear(); }
             }
             if (todo != null) foreach (JsonElement c in todo) Run(c);
+            SendIcons();
             ApplyHideTop();
             bool connected;
             lock (gate) connected = clientStream != null;
@@ -526,6 +528,7 @@ internal static class DualBridge
             catch { }
         }
         if (group.members.Count > 1) w.WriteNumber("n", group.members.Count);
+        WriteIcon(w, g);
         w.WriteEndObject();
     }
 
@@ -549,6 +552,7 @@ internal static class DualBridge
                 case "archPick": PickDesignator(Int(c, "i"), Int(c, "v")); break;
                 case "archCancel": Call(Get(pDesignatorManager, null), "Deselect"); break;
                 case "archRotate": RotatePlacing(Int(c, "d")); break;
+                case "icon": QueueIcon(Int(c, "id")); break;
             }
         }
         catch (Exception e) { Log(5, "command " + cmd + " failed: " + (e.InnerException ?? e)); }
@@ -713,6 +717,7 @@ internal static class DualBridge
         w.WriteStartObject("placing");
         w.WriteString("label", Label(des));
         if (PlacingRotField(des) != null) w.WriteBoolean("rot", true);
+        WriteIcon(w, des);
         w.WriteEndObject();
     }
 
@@ -745,6 +750,119 @@ internal static class DualBridge
         ConstructorInfo ctor = rot.GetType().GetConstructor(new[] { typeof(int) });
         if (ctor == null) return;
         f.SetValue(des, ctor.Invoke(new object[] { next }));
+    }
+
+    // ---- icons --------------------------------------------------------------------------------------
+    // A command's texture gets a number in the state ("ic"); the app asks for the pixels of numbers it
+    // has not seen ({"c":"icon","id"}) and gets {"t":"icon","id","w","h","rgba"} (top row first),
+    // read on the game thread from a mip level of at most 128 px.
+
+    static readonly Dictionary<object, int> iconIds = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+    static readonly List<object> iconTextures = new List<object>();
+    static readonly Queue<int> iconQueue = new Queue<int>();
+
+    static void ResetIcons()
+    {
+        lock (gate) { iconIds.Clear(); iconTextures.Clear(); iconQueue.Clear(); }
+    }
+
+    static int IconId(object tex)
+    {
+        if (tex == null) return -1;
+        lock (gate)
+        {
+            if (iconIds.TryGetValue(tex, out int id)) return id;
+            id = iconTextures.Count;
+            iconTextures.Add(tex);
+            iconIds[tex] = id;
+            return id;
+        }
+    }
+
+    static object IconOf(object o)
+    {
+        for (Type t = o.GetType(); t != null; t = t.BaseType)
+        {
+            FieldInfo f = t.GetField("icon", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (f != null) { try { object v = f.GetValue(o); if (v != null) return v; } catch { } break; }
+        }
+        try { return o.GetType().GetProperty("Icon", All)?.GetValue(o); } catch { return null; }
+    }
+
+    static void WriteIcon(Utf8JsonWriter w, object o)
+    {
+        int id = -1;
+        try { id = IconId(IconOf(o)); } catch { }
+        if (id < 0) return;
+        w.WriteNumber("ic", id);
+        object color = null;
+        try { color = o.GetType().GetProperty("IconDrawColor", All)?.GetValue(o); } catch { }
+        if (color == null) try { color = o.GetType().GetField("defaultIconColor", All)?.GetValue(o); } catch { }
+        int argb = ColorToArgb(color);
+        if (argb != -1 && argb != 0) w.WriteNumber("tint", argb);
+    }
+
+    static int ColorToArgb(object c)
+    {
+        if (c == null) return -1;
+        Type t = c.GetType();
+        float F(string n) { object v = t.GetField(n)?.GetValue(c); return v is float f ? f : 1f; }
+        int B(float v) => Math.Clamp((int)Math.Round(v * 255f), 0, 255);
+        return (B(F("a")) << 24) | (B(F("r")) << 16) | (B(F("g")) << 8) | B(F("b"));
+    }
+
+    static void QueueIcon(int id)
+    {
+        lock (gate) if (id >= 0 && id < iconTextures.Count && iconQueue.Count < 256) iconQueue.Enqueue(id);
+    }
+
+    static void SendIcons()
+    {
+        for (int n = 0; n < 6; n++)
+        {
+            int id;
+            object tex;
+            lock (gate)
+            {
+                if (iconQueue.Count == 0) return;
+                id = iconQueue.Dequeue();
+                tex = id < iconTextures.Count ? iconTextures[id] : null;
+            }
+            int w = 0, h = 0;
+            string rgba = "";
+            try
+            {
+                if (tex != null && ReadIcon(tex, out w, out h, out byte[] px)) rgba = Convert.ToBase64String(px);
+                else { w = 0; h = 0; }
+            }
+            catch (Exception e) { LogOnce("icon", "icon read failed: " + (e.InnerException ?? e).Message); w = h = 0; }
+            Send("{\"t\":\"icon\",\"id\":" + id + ",\"w\":" + w + ",\"h\":" + h + ",\"rgba\":\"" + rgba + "\"}");
+        }
+    }
+
+    static bool ReadIcon(object tex, out int w, out int h, out byte[] px)
+    {
+        w = h = 0; px = null;
+        Type t = tex.GetType();
+        int width = Convert.ToInt32(t.GetProperty("width", All)?.GetValue(tex) ?? 0);
+        int height = Convert.ToInt32(t.GetProperty("height", All)?.GetValue(tex) ?? 0);
+        MethodInfo get = t.GetMethod("GetPixels32", All, null, new[] { typeof(int) }, null);
+        if (width <= 0 || height <= 0 || get == null) return false;
+        int mip = 0;
+        while (Math.Max(width >> mip, height >> mip) > 128) mip++;
+        if (!(get.Invoke(tex, new object[] { mip }) is Array colors) || colors.Length == 0) return false;
+        w = Math.Max(1, width >> mip);
+        h = Math.Max(1, height >> mip);
+        if (colors.Length != w * h) { w = h = (int)Math.Sqrt(colors.Length); if (w * h != colors.Length) return false; }
+        byte[] raw = new byte[colors.Length * 4];
+        GCHandle pin = GCHandle.Alloc(colors, GCHandleType.Pinned);
+        try { Marshal.Copy(pin.AddrOfPinnedObject(), raw, 0, raw.Length); }
+        finally { pin.Free(); }
+        // Unity order is the bottom row first: flip to top first.
+        px = new byte[raw.Length];
+        int row = w * 4;
+        for (int y = 0; y < h; y++) Buffer.BlockCopy(raw, (h - 1 - y) * row, px, y * row, row);
+        return true;
     }
 
     // ---- float menus (stage 2) ---------------------------------------------------------------------

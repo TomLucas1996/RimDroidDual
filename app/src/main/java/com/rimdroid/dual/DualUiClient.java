@@ -27,7 +27,12 @@ public final class DualUiClient {
     public static final String TAG = "RimDroid/DualUi";
     public static final int PORT = 47617;
 
-    public interface Listener { void onState(JSONObject state); void onConnection(boolean connected); }
+    public interface Listener {
+        void onState(JSONObject state);
+        void onConnection(boolean connected);
+        /** The pixels of icon {@code id} (null: it has none to show). */
+        default void onIcon(int id, android.graphics.Bitmap icon) {}
+    }
 
     private static String token;
 
@@ -123,6 +128,7 @@ public final class DualUiClient {
                 while (running && (line = in.readLine()) != null) {
                     try {
                         JSONObject state = new JSONObject(line);
+                        if ("icon".equals(state.optString("t"))) { postIcon(state); continue; }
                         ui.post(() -> {
                             lastState = state;
                             Listener l = listener;
@@ -141,6 +147,29 @@ public final class DualUiClient {
             }
             if (running) try { Thread.sleep(1000); } catch (InterruptedException ignored) {}
         }
+    }
+
+    private void postIcon(JSONObject m) {
+        int id = m.optInt("id", -1);
+        int w = m.optInt("w"), h = m.optInt("h");
+        android.graphics.Bitmap bmp = null;
+        if (w > 0 && h > 0) {
+            try {
+                byte[] px = android.util.Base64.decode(m.optString("rgba"), android.util.Base64.DEFAULT);
+                if (px.length >= w * h * 4) {
+                    int[] argb = new int[w * h];
+                    for (int i = 0; i < argb.length; i++) {
+                        int o = i * 4;
+                        argb[i] = ((px[o + 3] & 0xFF) << 24) | ((px[o] & 0xFF) << 16) | ((px[o + 1] & 0xFF) << 8) | (px[o + 2] & 0xFF);
+                    }
+                    bmp = android.graphics.Bitmap.createBitmap(argb, w, h, android.graphics.Bitmap.Config.ARGB_8888);
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "bad icon " + id, e);
+            }
+        }
+        final android.graphics.Bitmap icon = bmp;
+        ui.post(() -> { Listener l = listener; if (l != null) l.onIcon(id, icon); });
     }
 
     private void postConnection(boolean connected) {

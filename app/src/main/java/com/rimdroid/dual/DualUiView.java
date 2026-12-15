@@ -48,6 +48,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private final LinearLayout archPanel, archCats, placingBar;
     private final FlowLayout archItems;
     private final TextView placingLabel;
+    private final android.widget.ImageView placingIcon;
     private final View rotLeft, rotRight;
 
     public DualUiView(Context context, DualUiClient client, Runnable onTouchpad, Runnable onEscape) {
@@ -114,6 +115,10 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         placingLabel = text("", 14, TEXT);
         placingLabel.setSingleLine(true);
         placingLabel.setEllipsize(TextUtils.TruncateAt.END);
+        placingIcon = new android.widget.ImageView(context);
+        placingIcon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        placingBar.addView(placingIcon, new LayoutParams(dp(40), dp(40)));
+        margin(placingIcon, 0, 0, dp(8), 0);
         placingBar.addView(placingLabel, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView rl = button("⟲", 18);
         rl.setOnClickListener(v -> command("archRotate", "d", -1));
@@ -209,6 +214,9 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     }
 
     @Override public void onConnection(boolean connected) {
+        // The game side numbers icons anew for each connection.
+        icons.clear(); noIcon.clear(); requested.clear(); waiting.clear();
+        lastGizmosKey = lastArchKey = null;
         if (!connected) render(null);
     }
 
@@ -270,6 +278,11 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         placingBar.setVisibility(p != null ? VISIBLE : GONE);
         if (p == null) return;
         placingLabel.setText(p.optString("label"));
+        int ic = p.optInt("ic", -1);
+        placingIcon.clearColorFilter();
+        placingIcon.setImageDrawable(null);
+        placingIcon.setVisibility(ic >= 0 && !noIcon.contains(ic) ? VISIBLE : GONE);
+        if (ic >= 0 && !noIcon.contains(ic)) bindIcon(placingIcon, null, ic, p.optInt("tint", 0));
         int rot = p.optBoolean("rot") ? VISIBLE : GONE;
         rotLeft.setVisibility(rot);
         rotRight.setVisibility(rot);
@@ -306,24 +319,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         if (items == null) return;
         for (int i = 0; i < items.length(); i++) {
             JSONObject g = items.optJSONObject(i);
-            if (g == null) continue;
-            final String label = g.optString("label");
-            TextView b = button(label, 12);
-            b.setMaxLines(3);
-            b.setEllipsize(TextUtils.TruncateAt.END);
-            final boolean disabled = g.optBoolean("disabled");
-            if (disabled) b.setAlpha(0.4f);
-            final int index = g.optInt("i");
-            final String reason = g.optString("reason", "");
-            final String desc = g.optString("desc", "");
-            b.setOnClickListener(x -> {
-                if (disabled) { toast(!reason.isEmpty() ? reason : label); return; }
-                JSONObject c = DualUiClient.obj("c", "archPick");
-                try { c.put("i", index).put("v", version); } catch (JSONException ignored) {}
-                client.sendCommand(c);
-            });
-            b.setOnLongClickListener(x -> { toast(!desc.isEmpty() ? desc : label); return true; });
-            archItems.addView(b, new ViewGroup.LayoutParams(dp(112), dp(60)));
+            if (g != null) archItems.addView(tile(g, "archPick"), new ViewGroup.LayoutParams(dp(TILE_W), dp(TILE_H)));
         }
     }
 
@@ -365,31 +361,9 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         lastGizmosKey = key;
         gizmos.removeAllViews();
         if (list == null) return;
-        int w = dp(112), h = dp(60);
         for (int i = 0; i < list.length(); i++) {
             JSONObject g = list.optJSONObject(i);
-            if (g == null) continue;
-            String label = g.optString("label");
-            int n = g.optInt("n", 1);
-            TextView b = button(n > 1 ? label + " ×" + n : label, 12);
-            b.setMaxLines(3);
-            b.setEllipsize(TextUtils.TruncateAt.END);
-            boolean disabled = g.optBoolean("disabled");
-            int bg = BUTTON;
-            if (g.has("toggle")) bg = g.optBoolean("toggle") ? TOGGLE_ON : TOGGLE_OFF;
-            b.setBackground(rounded(bg, dp(6)));
-            if (disabled) b.setAlpha(0.4f);
-            final int index = g.optInt("i");
-            final String reason = g.optString("reason", "");
-            final String desc = g.optString("desc", "");
-            b.setOnClickListener(x -> {
-                if (disabled) { if (!reason.isEmpty()) toast(reason); return; }
-                JSONObject c = DualUiClient.obj("c", "gizmo");
-                try { c.put("i", index).put("v", version); } catch (JSONException ignored) {}   // the latest state: same commands
-                client.sendCommand(c);
-            });
-            b.setOnLongClickListener(x -> { toast(!desc.isEmpty() ? desc : label); return true; });
-            gizmos.addView(b, new ViewGroup.LayoutParams(w, h));
+            if (g != null) gizmos.addView(tile(g, "gizmo"), new ViewGroup.LayoutParams(dp(TILE_W), dp(TILE_H)));
         }
     }
 
@@ -418,6 +392,84 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
             });
             tabs.addView(b, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
             margin(b, 0, 0, dp(4), 0);
+        }
+    }
+
+    // ------------------------------------------------------------------ command tiles and icons
+
+    private static final int TILE_W = 92, TILE_H = 104;
+    private final android.util.SparseArray<android.graphics.Bitmap> icons = new android.util.SparseArray<>();
+    private final java.util.Set<Integer> noIcon = new java.util.HashSet<>(), requested = new java.util.HashSet<>();
+    private final java.util.Map<Integer, java.util.List<android.widget.ImageView>> waiting = new java.util.HashMap<>();
+
+    /** A command as the game draws it: its icon, the label under it; a tap sends {@code cmd} with its index. */
+    private View tile(JSONObject g, String cmd) {
+        final String label = g.optString("label");
+        int n = g.optInt("n", 1);
+        final boolean disabled = g.optBoolean("disabled");
+        final int index = g.optInt("i");
+        final String reason = g.optString("reason", "");
+        final String desc = g.optString("desc", "");
+        int bg = BUTTON;
+        if (g.has("toggle")) bg = g.optBoolean("toggle") ? TOGGLE_ON : TOGGLE_OFF;
+
+        LinearLayout t = new LinearLayout(getContext());
+        t.setOrientation(VERTICAL);
+        t.setBackground(rounded(bg, dp(6)));
+        t.setPadding(dp(3), dp(4), dp(3), dp(3));
+        t.setClickable(true);
+        android.widget.ImageView iv = new android.widget.ImageView(getContext());
+        iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        t.addView(iv, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        TextView tv = text(n > 1 ? label + " ×" + n : label, 11, TEXT);
+        tv.setGravity(Gravity.CENTER);
+        tv.setMaxLines(2);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        t.addView(tv, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int ic = g.optInt("ic", -1);
+        if (ic < 0 || noIcon.contains(ic)) textOnly(iv, tv);
+        else bindIcon(iv, tv, ic, g.optInt("tint", 0));
+        if (disabled) t.setAlpha(0.4f);
+        t.setOnClickListener(x -> {
+            if (disabled) { toast(!reason.isEmpty() ? reason : label); return; }
+            JSONObject c = DualUiClient.obj("c", cmd);
+            try { c.put("i", index).put("v", version); } catch (JSONException ignored) {}   // the latest state: same commands
+            client.sendCommand(c);
+        });
+        t.setOnLongClickListener(x -> { toast(!desc.isEmpty() ? desc : label); return true; });
+        return t;
+    }
+
+    private void textOnly(android.widget.ImageView iv, TextView tv) {
+        iv.setVisibility(GONE);
+        tv.setMaxLines(4);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tv.setLayoutParams(new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    }
+
+    private void bindIcon(android.widget.ImageView iv, TextView tv, int id, int tint) {
+        iv.setTag(tv);
+        if (tint != 0 && (tint & 0xFFFFFF) != 0xFFFFFF)
+            iv.setColorFilter(tint | 0xFF000000, android.graphics.PorterDuff.Mode.MULTIPLY);
+        android.graphics.Bitmap b = icons.get(id);
+        if (b != null) { iv.setImageBitmap(b); return; }
+        java.util.List<android.widget.ImageView> list = waiting.get(id);
+        if (list == null) waiting.put(id, list = new java.util.ArrayList<>());
+        list.add(iv);
+        if (requested.add(id)) {
+            JSONObject c = DualUiClient.obj("c", "icon");
+            try { c.put("id", id); } catch (JSONException ignored) {}
+            client.sendCommand(c);
+        }
+    }
+
+    @Override public void onIcon(int id, android.graphics.Bitmap icon) {
+        if (icon != null) icons.put(id, icon); else noIcon.add(id);
+        java.util.List<android.widget.ImageView> list = waiting.remove(id);
+        if (list == null) return;
+        for (android.widget.ImageView iv : list) {
+            if (icon != null) iv.setImageBitmap(icon);
+            else if (iv.getTag() instanceof TextView) textOnly(iv, (TextView) iv.getTag());
         }
     }
 
