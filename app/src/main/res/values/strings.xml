@@ -23,6 +23,8 @@
     <string name="driver_recommend">Recommended driver (detect GPU)</string>
     <string name="upload_custom_driver">Upload your custom driver</string>
     <string name="drag_pan_label">Drag the map with a finger to pan</string>
+    <string name="second_screen_controls_label">On-screen controls on the second screen</string>
+    <string name="second_screen_controls_hint">Dual-screen devices (AYN Thor): the controls go to the second screen and the game stays alone on this one. Hold V there to move the controls.</string>
     <string name="reverse_landscape_label">Mirror the picture (180°)</string>
     <string name="nav_cloud_saves">Steam Cloud saves</string>
     <string name="cloud_saves_title">Steam Cloud saves</string>

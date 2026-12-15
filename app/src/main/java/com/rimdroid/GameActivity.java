@@ -479,6 +479,10 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         controls = new com.rimdroid.input.InputControlsView(this, renderScale, instanceName);
         gamepad = new com.rimdroid.input.GamepadHandler(this, controls);
         mouseKb = new com.rimdroid.input.MouseKeyboardHandler(controls);
+        // Dual screen (AYN Thor): the controls on the second display, the game alone on this one.
+        if (SecondScreenControls.enabledFor(instanceName))
+            secondScreen = new SecondScreenControls(this, controls, instanceName,
+                    controls::setElementsSuppressed);
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF000000);   // black letterbox bars
@@ -840,6 +844,7 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         inputManager = (android.hardware.input.InputManager) getSystemService(INPUT_SERVICE);
         if (inputManager != null) inputManager.registerInputDeviceListener(deviceListener, null);
         refreshGamepadControls();                     // apply current connection state
+        if (secondScreen != null) secondScreen.start();
     }
 
     @Override
@@ -851,7 +856,10 @@ public class GameActivity extends Activity implements SurfaceHolder.Callback {
         if (inputManager != null) inputManager.unregisterInputDeviceListener(deviceListener);
         releasePan();                                 // release held camera-pan arrows
         if (controls != null) controls.resetAll();   // release any held buttons/keys
+        if (secondScreen != null) secondScreen.stop();
     }
+
+    private SecondScreenControls secondScreen;
 
     // === physical gamepad detection -> auto hide/show on-screen controls ===
     private android.hardware.input.InputManager inputManager;

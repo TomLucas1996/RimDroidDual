@@ -369,6 +369,26 @@ public class InstanceSettings {
         real.edit().remove(pfx + "controls").apply();
     }
 
+    // --- Dual screen (SecondScreenControls): the on-screen controls on a second display, such as
+    // the AYN Thor's lower screen, with the game alone on the main one. Default ON: it only takes
+    // effect when Android reports a second display. Its layout is separate from the main one's
+    // (null = the bundled default_controls_second_screen.json). ---
+    public boolean isSecondScreenControls() {
+        return real.getBoolean(pfx + "second_screen_controls", true);
+    }
+
+    public void setSecondScreenControls(boolean v) {
+        real.edit().putBoolean(pfx + "second_screen_controls", v).apply();
+    }
+
+    public String getSecondScreenControlsJson() {
+        return real.getString(pfx + "controls_second_screen", null);
+    }
+
+    public void setSecondScreenControlsJson(String json) {
+        real.edit().putString(pfx + "controls_second_screen", json).apply();
+    }
+
     /**
      * Remove all stored keys for an instance (call when the instance is deleted, and before one is
      * installed under that name). Every key under its prefix: a fixed list missed the newer ones

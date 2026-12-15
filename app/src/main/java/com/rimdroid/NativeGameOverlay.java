@@ -47,6 +47,8 @@ public class NativeGameOverlay extends FrameLayout
     private final InputControlsView controls;
     private final GamepadHandler gamepad;
     private final KeyboardCatcher keyboardCatcher;
+    /** Dual screen: the controls on a second display (AYN Thor), or null when the instance has it off. */
+    private final SecondScreenControls secondScreen;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private java.lang.reflect.Method inject;   // NativeUnityActivity.injectInputEvent(InputEvent)
     private boolean dragPanEnabled = true;     // per-instance (Settings → "Drag the map to pan")
@@ -92,6 +94,10 @@ public class NativeGameOverlay extends FrameLayout
         keyboardCatcher = new KeyboardCatcher(context);
         addView(keyboardCatcher, new LayoutParams(1, 1));   // 1 px, invisible
         gamepad = context instanceof Activity ? new GamepadHandler((Activity) context, controls) : null;
+        secondScreen = context instanceof Activity && SecondScreenControls.enabledFor(instanceName)
+                ? new SecondScreenControls((Activity) context, controls, instanceName,
+                        controls::setElementsSuppressed)
+                : null;
 
         int hud = LauncherPreferences.getSingleton() != null
                 ? LauncherPreferences.getSingleton().getHudMode() : LauncherPreferences.HUD_OFF;
@@ -677,6 +683,7 @@ public class NativeGameOverlay extends FrameLayout
         super.onWindowVisibilityChanged(visibility);
         if (visibility == VISIBLE) {
             startHud();
+            if (secondScreen != null) secondScreen.start();
             if (gamepad != null) gamepad.start();
             if (inputManager == null)
                 inputManager = (InputManager) getContext().getSystemService(Context.INPUT_SERVICE);
@@ -684,6 +691,7 @@ public class NativeGameOverlay extends FrameLayout
             refreshGamepadControls();
         } else {
             stopHud();
+            if (secondScreen != null) secondScreen.stop();
             if (inputManager != null) inputManager.unregisterInputDeviceListener(deviceListener);
             if (gamepad != null) gamepad.stop();
             releasePan();
@@ -693,6 +701,7 @@ public class NativeGameOverlay extends FrameLayout
 
     @Override protected void onDetachedFromWindow() {
         stopHud();
+        if (secondScreen != null) secondScreen.stop();
         if (inputManager != null) inputManager.unregisterInputDeviceListener(deviceListener);
         if (gamepad != null) gamepad.stop();
         releasePan();

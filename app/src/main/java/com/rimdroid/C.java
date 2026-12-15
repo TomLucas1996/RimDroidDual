@@ -2,7 +2,9 @@ package com.rimdroid;
 
 public class C {
 
-    public static final String STORAGE_PROVIDER_AUTHORITY = "com.rimdroid.STORAGE_PROVIDER_AUTHORITY";
+    // From the application id, so a test build with its own id (rimdroidIdSuffix) can be installed
+    // next to the regular app: two apps cannot declare the same provider authority.
+    public static final String STORAGE_PROVIDER_AUTHORITY = BuildConfig.APPLICATION_ID + ".STORAGE_PROVIDER_AUTHORITY";
 
     public static class deps {
         public static final String ROOT = "dependencies";

@@ -30,6 +30,8 @@ public class InputControlsView extends View {
 
     private static final String TAG = "RimDroid/Controls";
     public static final String DEFAULT_ASSET = "default_controls.json";
+    /** Default layout of the second (lower) screen's controls (SecondScreenControls). */
+    public static final String DEFAULT_ASSET_SECOND_SCREEN = "default_controls_second_screen.json";
 
     private final List<ControlElement> elements = new ArrayList<>();
     private final float density;
@@ -86,8 +88,25 @@ public class InputControlsView extends View {
     }
 
     public InputControlsView(Context c, float renderScale, String instanceName) {
+        this(c, renderScale, instanceName, false);
+    }
+
+    // ---- dual screen (SecondScreenControls) ----
+    // The view on the second screen has its own layout but no cursor of its own: everything that
+    // moves or uses the cursor goes to the main screen's view (cursorOwner), which keeps the cursor
+    // in the game's coordinates and draws it over the game. The main screen's view then shows no
+    // controls (elementsSuppressed) and lets every touch through to the map gestures.
+    /** True for the view on the second screen: its layout is stored apart from the main one. */
+    private final boolean secondScreen;
+    /** Where cursor moves and mouse/keys go instead of this view, or null (this view owns them). */
+    private InputControlsView cursorOwner;
+    /** Main screen while the controls are on the second screen: draw no controls, take no touch. */
+    private boolean elementsSuppressed;
+
+    public InputControlsView(Context c, float renderScale, String instanceName, boolean secondScreen) {
         super(c);
         this.instanceName = instanceName;
+        this.secondScreen = secondScreen;
         this.renderScale = renderScale;
         this.density = getResources().getDisplayMetrics().density;
         curFill.setStyle(Paint.Style.FILL); curFill.setColor(0xFFFFFFFF); curFill.setAlpha(150);
@@ -159,6 +178,22 @@ public class InputControlsView extends View {
 
     public float density() { return density; }
 
+    /** The view that owns the cursor (the main screen's), or null for this view itself. */
+    public void setCursorOwner(InputControlsView owner) {
+        cursorOwner = owner == this ? null : owner;
+    }
+
+    /** Hide this view's controls and let every touch pass (they are on the second screen). */
+    public void setElementsSuppressed(boolean suppressed) {
+        if (elementsSuppressed == suppressed) return;
+        if (suppressed) endInGameEdit();
+        elementsSuppressed = suppressed;
+        resetAll();
+        invalidate();
+    }
+
+    public boolean isElementsSuppressed() { return elementsSuppressed; }
+
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         if (curX < 0) { curX = w / 2f; curY = h / 2f; }
     }
@@ -200,6 +235,7 @@ public class InputControlsView extends View {
     }
 
     public void moveCursorBy(float dx, float dy) {
+        if (cursorOwner != null) { cursorOwner.moveCursorBy(dx, dy); return; }
         setCursorVisible(true);   // the stick is in use
         // Keep the cursor inside the game rect (so it aligns 1:1 with the on-screen game cursor
         // and never strays into the black letterbox bars). Fall back to the full view if unset.
@@ -215,6 +251,7 @@ public class InputControlsView extends View {
 
     /** Set the cursor to an ABSOLUTE view position (physical mouse). Same clamp/inject as moveCursorBy. */
     public void moveCursorTo(float x, float y) {
+        if (cursorOwner != null) return;   // absolute positions are the main screen's own
         float minX = gameW > 0 ? gameLeft : 0;
         float maxX = gameW > 0 ? gameLeft + gameW - 1 : getWidth()  - 1;
         float minY = gameH > 0 ? gameTop  : 0;
@@ -263,6 +300,7 @@ public class InputControlsView extends View {
             }
             return;
         }
+        if (cursorOwner != null) { cursorOwner.inject(b, pressed); return; }   // acts at the main cursor
         switch (b.kind) {
             case MOUSE:  InputSink.button(b.code, pressed, gx(), gy()); break;
             case SCROLL: if (pressed) InputSink.scroll(gx(), gy(), b.code); break;
@@ -284,6 +322,7 @@ public class InputControlsView extends View {
 
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (editMode) { handleEditTouch(e); return true; }
+        if (elementsSuppressed) return false;   // the controls are on the second screen
 
         int a = e.getActionMasked();
         boolean down = (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN);
@@ -318,12 +357,13 @@ public class InputControlsView extends View {
 
     @Override protected void onDraw(Canvas c) {
         if (editMode && snapToGrid) drawGrid(c);
-        for (ControlElement el : elements) {
+        if (!elementsSuppressed || editMode) for (ControlElement el : elements) {
             // In play mode, when hidden, draw only the toggle button. The editor always shows all.
             if (!editMode && controlsHidden && !isControlsToggle(el)) continue;
             el.draw(c);
         }
-        if (!editMode && curX >= 0 && cursorVisible) drawCursor(c);
+        // The second screen shows no cursor: it is the main screen's, drawn over the game there.
+        if (!editMode && curX >= 0 && cursorVisible && cursorOwner == null) drawCursor(c);
         if (inGameEdit) drawEditBanner(c);
     }
 
@@ -383,7 +423,7 @@ public class InputControlsView extends View {
     public boolean isInGameEdit() { return inGameEdit; }
 
     private void startInGameEdit() {
-        if (editMode) return;
+        if (editMode || elementsSuppressed) return;
         if (controlsHidden) { controlsHidden = false; }
         setEditMode(true, null);   // no listener: a tap opens no panel here
         inGameEdit = true;
@@ -568,7 +608,10 @@ public class InputControlsView extends View {
 
     public void loadFromPrefsOrDefault() {
         String json = null;
-        if (instanceName != null) {
+        if (secondScreen) {
+            json = instanceName != null
+                    ? new com.rimdroid.InstanceSettings(instanceName).getSecondScreenControlsJson() : null;
+        } else if (instanceName != null) {
             json = new com.rimdroid.InstanceSettings(instanceName).getControlsJson();
         } else {
             LauncherPreferences lp = LauncherPreferences.getSingleton();
@@ -584,7 +627,7 @@ public class InputControlsView extends View {
     }
 
     private List<ControlElementDescription> readDefaultAsset() {
-        try (InputStream is = getContext().getAssets().open(DEFAULT_ASSET)) {
+        try (InputStream is = getContext().getAssets().open(secondScreen ? DEFAULT_ASSET_SECOND_SCREEN : DEFAULT_ASSET)) {
             byte[] buf = new byte[is.available()];
             int n = is.read(buf);
             String json = new String(buf, 0, Math.max(n, 0), StandardCharsets.UTF_8);
@@ -601,6 +644,11 @@ public class InputControlsView extends View {
     }
 
     public void saveToPrefs() {
+        if (secondScreen) {
+            if (instanceName != null)
+                new com.rimdroid.InstanceSettings(instanceName).setSecondScreenControlsJson(toJson());
+            return;
+        }
         if (instanceName != null) {
             new com.rimdroid.InstanceSettings(instanceName).setControlsJson(toJson());
         } else {

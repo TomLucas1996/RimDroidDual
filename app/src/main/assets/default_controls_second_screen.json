@@ -1,0 +1,301 @@
+[
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "Pause",
+    "centerXRelative": 0.09,
+    "centerYRelative": 0.09,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "KEY_SPACE"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_pause.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "1",
+    "centerXRelative": 0.23,
+    "centerYRelative": 0.09,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "KEY_1"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_speed_1.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "2",
+    "centerXRelative": 0.37,
+    "centerYRelative": 0.09,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "KEY_2"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_speed_2.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "3",
+    "centerXRelative": 0.51,
+    "centerYRelative": 0.09,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "KEY_3"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_speed_3.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "V",
+    "centerXRelative": 0.77,
+    "centerYRelative": 0.09,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "TOGGLE_CONTROLS"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_toggle_controls.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "Esc",
+    "centerXRelative": 0.91,
+    "centerYRelative": 0.09,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "KEY_ESCAPE"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_menu.png"
+  },
+  {
+    "type": "WASD_STICK",
+    "shape": "CIRCLE",
+    "centerXRelative": 0.12,
+    "centerYRelative": 0.48,
+    "scale": 1.0,
+    "alpha": 120,
+    "bindings": [
+      "KEY_UP",
+      "KEY_RIGHT",
+      "KEY_DOWN",
+      "KEY_LEFT"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false
+  },
+  {
+    "type": "TOUCHPAD",
+    "shape": "RECT",
+    "centerXRelative": 0.515,
+    "centerYRelative": 0.48,
+    "scale": 1.2,
+    "alpha": 90,
+    "bindings": [],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "noOutline": false,
+    "fullScreen": false
+  },
+  {
+    "type": "BUTTON",
+    "shape": "CIRCLE",
+    "text": "LBC",
+    "centerXRelative": 0.895,
+    "centerYRelative": 0.36,
+    "scale": 0.6,
+    "alpha": 120,
+    "bindings": [
+      "MOUSE_LEFT"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_click.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "CIRCLE",
+    "text": "RBC",
+    "centerXRelative": 0.895,
+    "centerYRelative": 0.6,
+    "scale": 0.6,
+    "alpha": 120,
+    "bindings": [
+      "MOUSE_RIGHT"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_right_click.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "LShift",
+    "centerXRelative": 0.09,
+    "centerYRelative": 0.89,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "KEY_LSHIFT"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_queue.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "Tab",
+    "centerXRelative": 0.23,
+    "centerYRelative": 0.89,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "KEY_TAB"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_architect.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "F1",
+    "centerXRelative": 0.37,
+    "centerYRelative": 0.89,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "KEY_F1"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_work.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "F2",
+    "centerXRelative": 0.51,
+    "centerYRelative": 0.89,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "KEY_F2"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_schedule.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "F3",
+    "centerXRelative": 0.65,
+    "centerYRelative": 0.89,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "KEY_F3"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_assign.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "E",
+    "centerXRelative": 0.79,
+    "centerYRelative": 0.89,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "KEY_E"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_rotate_right.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "KB",
+    "centerXRelative": 0.93,
+    "centerYRelative": 0.89,
+    "scale": 0.45,
+    "alpha": 120,
+    "bindings": [
+      "TOGGLE_KEYBOARD"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false,
+    "icon": "pack_rimdroid_default_keyboard.png"
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "Zoom-",
+    "centerXRelative": 0.065,
+    "centerYRelative": 0.74,
+    "scale": 0.4,
+    "alpha": 120,
+    "bindings": [
+      "SCROLL_DOWN"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false
+  },
+  {
+    "type": "BUTTON",
+    "shape": "RECT",
+    "text": "Zoom+",
+    "centerXRelative": 0.175,
+    "centerYRelative": 0.74,
+    "scale": 0.4,
+    "alpha": 120,
+    "bindings": [
+      "SCROLL_UP"
+    ],
+    "sensitivity": 2.0,
+    "isToggle": false,
+    "iconNoTint": false
+  }
+]

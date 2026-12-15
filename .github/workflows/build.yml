@@ -2,7 +2,7 @@ name: Build RimDroid APK
 
 on:
   push:
-    branches: [ main, master, dev, native-engine ]
+    branches: [ main, master, dev, native-engine, 'dual-screen*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
@@ -79,6 +79,15 @@ jobs:
       - name: Enable the RimWorld 1.7 (.NET) engine
         run: echo "ORG_GRADLE_PROJECT_dotnetEngine=true" >> "$GITHUB_ENV"
 
+      # Forks: one debug key across runs (cached), so a new test build installs over the last one
+      # without wiping its data. Each runner otherwise makes a fresh ~/.android/debug.keystore.
+      - name: Keep the debug signing key between runs
+        if: github.repository_owner != 'udarmolota'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: rimdroid-fork-debug-keystore-v1
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
@@ -105,7 +114,7 @@ jobs:
       # The release key, with the lineage from the old AOSP test key, so a release installs over any
       # earlier one (Android 9+, hence rotation from SDK 28). Pull requests get no secrets: unsigned.
       - name: Sign Release APK
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.repository_owner == 'udarmolota'
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}

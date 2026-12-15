@@ -18,6 +18,10 @@ android {
 
     defaultConfig {
         applicationId "com.rimdroid"
+        // Test builds that install NEXT TO the regular app (own data, own instances): set
+        // rimdroidIdSuffix (e.g. ".dual") and rimdroidAppLabel in gradle.properties. Empty = com.rimdroid.
+        applicationIdSuffix project.findProperty("rimdroidIdSuffix") ?: ""
+        manifestPlaceholders = [appLabel: project.findProperty("rimdroidAppLabel") ?: "@string/app_name"]
         minSdk = 30
         targetSdk = 35
         versionCode 52
