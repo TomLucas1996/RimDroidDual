@@ -36,8 +36,10 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private final View deselect;
     private final FlowLayout gizmos;
     private final LinearLayout tabs;
-    private int version;
-    private String lastTabsKey, lastGizmosKey;
+    private final LinearLayout menuPanel, menuList;
+    private final TextView menuTitle;
+    private int version, menuId;
+    private String lastTabsKey, lastGizmosKey, lastMenuKey;
 
     public DualUiView(Context context, DualUiClient client, Runnable onTouchpad, Runnable onEscape) {
         super(context);
@@ -105,6 +107,35 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         status = text("Waiting for the game…", 14, DIM);
         status.setGravity(Gravity.CENTER);
         middle.addView(status, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // A float menu of the game (stage 2): its options as a list over the commands.
+        menuPanel = new LinearLayout(context);
+        menuPanel.setOrientation(VERTICAL);
+        menuPanel.setBackground(rounded(PANEL, dp(8)));
+        menuPanel.setPadding(dp(6), dp(6), dp(6), dp(6));
+        menuPanel.setClickable(true);   // taps on the panel do not reach the commands underneath
+        LinearLayout menuHead = new LinearLayout(context);
+        menuHead.setOrientation(HORIZONTAL);
+        menuHead.setGravity(Gravity.CENTER_VERTICAL);
+        menuTitle = text("", 15, TEXT);
+        menuTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        menuTitle.setSingleLine(true);
+        menuTitle.setEllipsize(TextUtils.TruncateAt.END);
+        menuTitle.setPadding(dp(6), 0, dp(6), 0);
+        menuHead.addView(menuTitle, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView menuClose = button("Close", 14);
+        menuClose.setPadding(dp(16), 0, dp(16), 0);
+        menuClose.setOnClickListener(v -> command("menuClose", "id", menuId));
+        menuHead.addView(menuClose, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+        menuPanel.addView(menuHead);
+        ScrollView menuScroll = new ScrollView(context);
+        menuList = new LinearLayout(context);
+        menuList.setOrientation(VERTICAL);
+        menuScroll.addView(menuList);
+        LayoutParams slp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        slp.setMargins(0, dp(6), 0, 0);
+        menuPanel.addView(menuScroll, slp);
+        menuPanel.setVisibility(GONE);
+        middle.addView(menuPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LayoutParams mlp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         mlp.setMargins(0, dp(4), 0, dp(6));
         addView(middle, mlp);
@@ -152,6 +183,39 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
 
         renderGizmos(s != null && inGame ? s.optJSONArray("gizmos") : null);
         renderTabs(s != null && inGame ? s.optJSONArray("tabs") : null);
+        renderMenu(s != null ? s.optJSONObject("menu") : null);
+    }
+
+    private void renderMenu(JSONObject menu) {
+        String key = menu != null ? menu.toString() : "";
+        if (key.equals(lastMenuKey)) return;
+        lastMenuKey = key;
+        menuList.removeAllViews();
+        if (menu == null) { menuPanel.setVisibility(GONE); return; }
+        menuId = menu.optInt("id");
+        String title = menu.optString("title", "");
+        menuTitle.setText(title.isEmpty() ? "Choose" : title);
+        JSONArray opts = menu.optJSONArray("opts");
+        if (opts != null) for (int i = 0; i < opts.length(); i++) {
+            JSONObject o = opts.optJSONObject(i);
+            if (o == null) continue;
+            final int index = o.optInt("i");
+            final boolean disabled = o.optBoolean("d");
+            TextView b = button(o.optString("l"), 15);
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            b.setPadding(dp(14), dp(8), dp(14), dp(8));
+            b.setMinHeight(dp(52));
+            if (disabled) b.setAlpha(0.45f);
+            b.setOnClickListener(x -> {
+                if (disabled) { toast(((TextView) x).getText().toString()); return; }
+                JSONObject c = DualUiClient.obj("c", "menuPick");
+                try { c.put("id", menuId).put("i", index); } catch (JSONException ignored) {}
+                client.sendCommand(c);
+            });
+            menuList.addView(b, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            margin(b, 0, 0, 0, dp(6));
+        }
+        menuPanel.setVisibility(VISIBLE);
     }
 
     private void renderGizmos(JSONArray list) {

@@ -319,6 +319,7 @@ internal static class DualBridge
             WriteSpeed(w);
             WriteTabs(w);
             WriteSelection(w, map != null);
+            WriteMenu(w);
             w.WriteEndObject();
         }
         groups = gizmoGroups;
@@ -540,6 +541,8 @@ internal static class DualBridge
                 case "pause": Call(Get(pTickManager, null), "TogglePaused"); break;
                 case "gizmo": ClickGizmo(Int(c, "i"), Int(c, "v")); break;
                 case "deselect": Call(Get(pSelector, null), "ClearSelection"); break;
+                case "menuPick": PickMenuOption(Int(c, "id"), Int(c, "i")); break;
+                case "menuClose": CloseMenu(Int(c, "id")); break;
             }
         }
         catch (Exception e) { Log(5, "command " + cmd + " failed: " + (e.InnerException ?? e)); }
@@ -603,6 +606,155 @@ internal static class DualBridge
         }
     }
 
+    // ---- float menus (stage 2) ---------------------------------------------------------------------
+    // The game's pop-up option lists (orders at a spot, a gizmo's choices): listed on the second
+    // screen, moved off the top screen while it is free of UI, chosen as the game would choose them.
+
+    static Type tFloatMenu, tWindow;
+    static PropertyInfo pWindowStack;
+    static bool menuBound, menuBroken;
+    static object currentMenu;                 // the top float menu, as the last state saw it
+    static int currentMenuId;
+    static List<object> currentMenuOptions = new List<object>();
+    static object movedMenu;                   // the menu moved off screen, and where it was
+    static float movedMenuX;
+
+    static bool BindMenus()
+    {
+        if (menuBound) return !menuBroken;
+        menuBound = true;
+        tFloatMenu = game.GetType("Verse.FloatMenu", false);
+        tWindow = game.GetType("Verse.Window", false);
+        pWindowStack = tFind?.GetProperty("WindowStack", All);
+        menuBroken = tFloatMenu == null || tWindow == null || pWindowStack == null;
+        Log(4, menuBroken ? "float menus not found: they stay on the top screen" : "float menus bound");
+        return !menuBroken;
+    }
+
+    static object TopFloatMenu()
+    {
+        if (!BindMenus()) return null;
+        object stack = Get(pWindowStack, null);
+        IEnumerable windows = null;
+        try { windows = stack?.GetType().GetProperty("Windows", All)?.GetValue(stack) as IEnumerable; } catch { }
+        object top = null;
+        if (windows != null) foreach (object win in windows) if (win != null && tFloatMenu.IsInstanceOfType(win)) top = win;
+        return top;
+    }
+
+    static void WriteMenu(Utf8JsonWriter w)
+    {
+        object menu = TopFloatMenu();
+        if (!ReferenceEquals(menu, currentMenu)) { currentMenu = menu; if (menu != null) currentMenuId++; }
+        currentMenuOptions = new List<object>();
+        if (menu == null) return;
+        IList options = null;
+        try { options = tFloatMenu.GetField("options", All)?.GetValue(menu) as IList; } catch { }
+        if (options == null) return;
+        w.WriteStartObject("menu");
+        w.WriteNumber("id", currentMenuId);
+        string title = null;
+        try { title = tFloatMenu.GetField("title", All)?.GetValue(menu) as string; } catch { }
+        if (!string.IsNullOrEmpty(title)) w.WriteString("title", StripTags(title));
+        w.WriteStartArray("opts");
+        foreach (object o in options)
+        {
+            if (o == null) continue;
+            string label = null;
+            bool disabled = false;
+            try { label = o.GetType().GetProperty("Label", All)?.GetValue(o) as string; } catch { }
+            try { disabled = o.GetType().GetProperty("Disabled", All)?.GetValue(o) is bool d && d; } catch { }
+            w.WriteStartObject();
+            w.WriteNumber("i", currentMenuOptions.Count);
+            w.WriteString("l", StripTags(label ?? o.ToString()));
+            if (disabled) w.WriteBoolean("d", true);
+            w.WriteEndObject();
+            currentMenuOptions.Add(o);
+        }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    // As FloatMenu.DoWindowContents: the option is chosen, then the menu closes.
+    static void PickMenuOption(int id, int index)
+    {
+        object menu = currentMenu;
+        if (menu == null || id != currentMenuId || index < 0 || index >= currentMenuOptions.Count) { Log(4, "menu option " + index + " is stale"); return; }
+        object option = currentMenuOptions[index];
+        bool colonistOrders = false;
+        try { colonistOrders = tFloatMenu.GetField("givesColonistOrders", All)?.GetValue(menu) is bool b && b; } catch { }
+        MethodInfo chosen = option.GetType().GetMethod("Chosen", All, null, new[] { typeof(bool), tFloatMenu }, null);
+        bool close = true;
+        if (chosen != null)
+        {
+            object r = chosen.Invoke(option, new[] { (object)colonistOrders, menu });
+            if (r is bool ok) close = ok;
+        }
+        else if (option.GetType().GetField("action", All)?.GetValue(option) is Delegate action)
+        {
+            if (option.GetType().GetProperty("Disabled", All)?.GetValue(option) is bool d && d) return;
+            action.DynamicInvoke();
+        }
+        else { Log(5, "no way to choose a " + option.GetType().Name); return; }
+        if (close) RemoveWindow(menu);
+    }
+
+    static void CloseMenu(int id)
+    {
+        if (currentMenu != null && id == currentMenuId) RemoveWindow(currentMenu);
+    }
+
+    static void RemoveWindow(object window)
+    {
+        object stack = Get(pWindowStack, null);
+        if (stack == null) return;
+        foreach (MethodInfo m in stack.GetType().GetMethods(All))
+        {
+            if (m.Name != "TryRemove") continue;
+            ParameterInfo[] ps = m.GetParameters();
+            if (ps.Length == 0 || !ps[0].ParameterType.IsAssignableFrom(window.GetType())) continue;
+            object[] args = new object[ps.Length];
+            args[0] = window;
+            for (int i = 1; i < ps.Length; i++) args[i] = ps[i].ParameterType == typeof(bool) ? (object)true : null;
+            m.Invoke(stack, args);
+            return;
+        }
+    }
+
+    // While the top screen is free of UI the menu waits off screen (it must not vanish when the mouse
+    // is far away, so that is turned off); back where it was when the player switches to the touchpad.
+    static void PlaceMenu(bool hide)
+    {
+        if (menuBroken) return;
+        object menu = TopFloatMenu();
+        try
+        {
+            FieldInfo rect = tWindow.GetField("windowRect", All);
+            if (rect == null) return;
+            if (movedMenu != null && (!hide || !ReferenceEquals(movedMenu, menu)))
+            {
+                if (!hide) SetRectX(rect, movedMenu, movedMenuX);
+                movedMenu = null;
+            }
+            if (hide && menu != null && movedMenu == null)
+            {
+                tFloatMenu.GetField("vanishIfMouseDistant", All)?.SetValue(menu, false);
+                object r = rect.GetValue(menu);
+                movedMenuX = (float)r.GetType().GetProperty("x").GetValue(r);
+                SetRectX(rect, menu, -100000f);
+                movedMenu = menu;
+            }
+        }
+        catch (Exception e) { LogOnce("placemenu", "moving the float menu failed: " + e.Message); }
+    }
+
+    static void SetRectX(FieldInfo rect, object window, float x)
+    {
+        object r = rect.GetValue(window);
+        r.GetType().GetProperty("x").SetValue(r, x);
+        rect.SetValue(window, r);
+    }
+
     // ---- hiding the game's own bottom UI -----------------------------------------------------------
 
     static bool hideApplied;
@@ -632,6 +784,7 @@ internal static class DualBridge
             Log(4, want ? "game bottom bar hidden" : "game bottom bar restored");
         }
         if (want && !inspectHidingBroken && inspectDef != null) CloseInspectPane();
+        PlaceMenu(hideTopWanted);
     }
 
     static void CloseInspectPane()
