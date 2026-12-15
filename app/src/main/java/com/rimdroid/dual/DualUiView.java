@@ -1,0 +1,297 @@
+package com.rimdroid.dual;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * The game's UI rebuilt for the second screen (stage 1): game speed, the selection with its info and
+ * its commands (gizmos), and the main tabs. Everything comes from DualUiClient's state; a tap sends
+ * the matching command. Built for touch: big targets, scrolls where it does not fit.
+ */
+public final class DualUiView extends LinearLayout implements DualUiClient.Listener {
+    private static final int BG = 0xFF14161A, PANEL = 0xFF1F232A, BUTTON = 0xFF2C323C, ACTIVE = 0xFF3D6FB6,
+            TOGGLE_ON = 0xFF2E7D4F, TOGGLE_OFF = 0xFF7D2E2E, TEXT = 0xFFE8E8E8, DIM = 0xFF9AA0A8;
+
+    private final DualUiClient client;
+    private final Runnable onTouchpad, onEscape;
+    private final LinearLayout speedRow;
+    private final TextView selLabel, selInfo, status;
+    private final View deselect;
+    private final FlowLayout gizmos;
+    private final LinearLayout tabs;
+    private int version;
+    private String lastTabsKey, lastGizmosKey;
+
+    public DualUiView(Context context, DualUiClient client, Runnable onTouchpad, Runnable onEscape) {
+        super(context);
+        this.client = client;
+        this.onTouchpad = onTouchpad;
+        this.onEscape = onEscape;
+        setOrientation(VERTICAL);
+        setBackgroundColor(BG);
+        int pad = dp(6);
+        setPadding(pad, pad, pad, pad);
+
+        // Top row: speed, selection name, deselect, touchpad, escape.
+        LinearLayout top = new LinearLayout(context);
+        top.setOrientation(HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        speedRow = new LinearLayout(context);
+        speedRow.setOrientation(HORIZONTAL);
+        String[] speedLabels = { "❚❚", "▶", "▶▶", "▶▶▶" };
+        for (int i = 0; i < speedLabels.length; i++) {
+            final int speed = i;
+            TextView b = button(speedLabels[i], 15);
+            b.setOnClickListener(v -> {
+                if (speed == 0) command("pause", null, 0);
+                else command("speed", "v", speed);
+            });
+            speedRow.addView(b, new LayoutParams(dp(52), dp(44)));
+            margin(b, 0, 0, dp(4), 0);
+        }
+        top.addView(speedRow);
+        selLabel = text("", 16, TEXT);
+        selLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        selLabel.setSingleLine(true);
+        selLabel.setEllipsize(TextUtils.TruncateAt.END);
+        selLabel.setPadding(dp(8), 0, dp(8), 0);
+        top.addView(selLabel, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        deselect = button("✕", 16);
+        deselect.setOnClickListener(v -> command("deselect", null, 0));
+        top.addView(deselect, new LayoutParams(dp(44), dp(44)));
+        margin(deselect, dp(4), 0, 0, 0);
+        TextView pad2 = button("Touchpad", 13);
+        pad2.setOnClickListener(v -> { if (onTouchpad != null) onTouchpad.run(); });
+        top.addView(pad2, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+        margin(pad2, dp(4), 0, 0, 0);
+        TextView esc = button("Esc", 14);
+        esc.setOnClickListener(v -> { if (onEscape != null) onEscape.run(); });
+        top.addView(esc, new LayoutParams(dp(56), dp(44)));
+        margin(esc, dp(4), 0, 0, 0);
+        addView(top);
+
+        // Selection info.
+        selInfo = text("", 12, DIM);
+        selInfo.setMaxLines(4);
+        selInfo.setEllipsize(TextUtils.TruncateAt.END);
+        selInfo.setPadding(dp(4), dp(4), dp(4), dp(4));
+        addView(selInfo, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Commands of the selection.
+        FrameLayout middle = new FrameLayout(context);
+        middle.setBackground(rounded(PANEL, dp(8)));
+        ScrollView scroll = new ScrollView(context);
+        gizmos = new FlowLayout(context, dp(6));
+        gizmos.setPadding(dp(6), dp(6), dp(6), dp(6));
+        scroll.addView(gizmos);
+        middle.addView(scroll);
+        status = text("Waiting for the game…", 14, DIM);
+        status.setGravity(Gravity.CENTER);
+        middle.addView(status, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        LayoutParams mlp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        mlp.setMargins(0, dp(4), 0, dp(6));
+        addView(middle, mlp);
+
+        // Main tabs.
+        HorizontalScrollView tabScroll = new HorizontalScrollView(context);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabs = new LinearLayout(context);
+        tabs.setOrientation(HORIZONTAL);
+        tabScroll.addView(tabs);
+        addView(tabScroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+
+        render(null);
+    }
+
+    @Override public void onConnection(boolean connected) {
+        if (!connected) render(null);
+    }
+
+    @Override public void onState(JSONObject state) {
+        render(state);
+    }
+
+    private void render(JSONObject s) {
+        boolean inGame = s != null && s.optBoolean("inGame");
+        version = s != null ? s.optInt("v") : 0;
+        status.setVisibility(inGame ? GONE : VISIBLE);
+        status.setText(s == null ? "Waiting for the game…" : "Start or load a colony");
+
+        // Speed: the active one highlighted (paused shows on the pause button).
+        int speed = s != null ? s.optInt("speed", -1) : -1;
+        boolean paused = s != null && (s.optBoolean("paused") || speed == 0);
+        for (int i = 0; i < speedRow.getChildCount(); i++) {
+            boolean on = i == 0 ? paused : (!paused && speed == i);
+            speedRow.getChildAt(i).setBackground(rounded(on ? ACTIVE : BUTTON, dp(6)));
+        }
+
+        JSONObject sel = s != null ? s.optJSONObject("sel") : null;
+        int count = sel != null ? sel.optInt("count") : 0;
+        selLabel.setText(count > 0 ? sel.optString("label") : (inGame ? "Nothing selected" : ""));
+        deselect.setVisibility(count > 0 ? VISIBLE : INVISIBLE);
+        String info = sel != null ? sel.optString("info", "") : "";
+        selInfo.setText(info);
+        selInfo.setVisibility(info.isEmpty() ? GONE : VISIBLE);
+
+        renderGizmos(s != null && inGame ? s.optJSONArray("gizmos") : null);
+        renderTabs(s != null && inGame ? s.optJSONArray("tabs") : null);
+    }
+
+    private void renderGizmos(JSONArray list) {
+        String key = list != null ? list.toString() : "";   // unchanged commands keep their buttons
+        if (key.equals(lastGizmosKey)) return;
+        lastGizmosKey = key;
+        gizmos.removeAllViews();
+        if (list == null) return;
+        int w = dp(112), h = dp(60);
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject g = list.optJSONObject(i);
+            if (g == null) continue;
+            String label = g.optString("label");
+            int n = g.optInt("n", 1);
+            TextView b = button(n > 1 ? label + " ×" + n : label, 12);
+            b.setMaxLines(3);
+            b.setEllipsize(TextUtils.TruncateAt.END);
+            boolean disabled = g.optBoolean("disabled");
+            int bg = BUTTON;
+            if (g.has("toggle")) bg = g.optBoolean("toggle") ? TOGGLE_ON : TOGGLE_OFF;
+            b.setBackground(rounded(bg, dp(6)));
+            if (disabled) b.setAlpha(0.4f);
+            final int index = g.optInt("i");
+            final String reason = g.optString("reason", "");
+            final String desc = g.optString("desc", "");
+            b.setOnClickListener(x -> {
+                if (disabled) { if (!reason.isEmpty()) toast(reason); return; }
+                JSONObject c = DualUiClient.obj("c", "gizmo");
+                try { c.put("i", index).put("v", version); }   // the latest state: same commands catch (JSONException ignored) {}
+                client.sendCommand(c);
+            });
+            b.setOnLongClickListener(x -> { toast(!desc.isEmpty() ? desc : label); return true; });
+            gizmos.addView(b, new ViewGroup.LayoutParams(w, h));
+        }
+    }
+
+    private void renderTabs(JSONArray list) {
+        String key = list != null ? list.toString() : "";
+        if (key.equals(lastTabsKey)) return;
+        lastTabsKey = key;
+        tabs.removeAllViews();
+        if (list == null) return;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject t = list.optJSONObject(i);
+            if (t == null) continue;
+            TextView b = button(t.optString("label"), 13);
+            b.setSingleLine(true);
+            b.setPadding(dp(14), 0, dp(14), 0);
+            b.setBackground(rounded(t.optBoolean("active") ? ACTIVE : BUTTON, dp(6)));
+            if (t.optBoolean("disabled")) b.setAlpha(0.4f);
+            final String id = t.optString("id");
+            b.setOnClickListener(x -> {
+                JSONObject c = DualUiClient.obj("c", "tab");
+                try { c.put("id", id); } catch (JSONException ignored) {}
+                client.sendCommand(c);
+            });
+            tabs.addView(b, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            margin(b, 0, 0, dp(4), 0);
+        }
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private void command(String c, String key, int value) {
+        JSONObject o = DualUiClient.obj("c", c);
+        if (key != null) try { o.put(key, value); } catch (JSONException ignored) {}
+        client.sendCommand(o);
+    }
+
+    private void toast(String s) {
+        Toast.makeText(getContext(), s, Toast.LENGTH_LONG).show();
+    }
+
+    private TextView button(String label, int sp) {
+        TextView b = text(label, sp, TEXT);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(rounded(BUTTON, dp(6)));
+        b.setPadding(dp(4), dp(2), dp(4), dp(2));
+        b.setClickable(true);
+        b.setFocusable(false);
+        return b;
+    }
+
+    private TextView text(String s, int sp, int color) {
+        TextView t = new TextView(getContext());
+        t.setText(s);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        t.setTextColor(color);
+        return t;
+    }
+
+    private static GradientDrawable rounded(int color, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(radius);
+        return d;
+    }
+
+    private static void margin(View v, int l, int t, int r, int b) {
+        ViewGroup.LayoutParams lp = v.getLayoutParams();
+        if (lp instanceof MarginLayoutParams) ((MarginLayoutParams) lp).setMargins(l, t, r, b);
+    }
+
+    private int dp(float v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    /** Children left to right, wrapping into rows (all children the same size in stage 1). */
+    static final class FlowLayout extends ViewGroup {
+        private final int gap;
+
+        FlowLayout(Context c, int gap) { super(c); this.gap = gap; }
+
+        @Override protected void onMeasure(int wSpec, int hSpec) {
+            int width = MeasureSpec.getSize(wSpec);
+            int x = getPaddingLeft(), y = getPaddingTop(), rowH = 0;
+            int right = width - getPaddingRight();
+            for (int i = 0; i < getChildCount(); i++) {
+                View c = getChildAt(i);
+                LayoutParams lp = c.getLayoutParams();
+                c.measure(MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY));
+                if (x + c.getMeasuredWidth() > right && x > getPaddingLeft()) { x = getPaddingLeft(); y += rowH + gap; rowH = 0; }
+                x += c.getMeasuredWidth() + gap;
+                rowH = Math.max(rowH, c.getMeasuredHeight());
+            }
+            setMeasuredDimension(width, y + rowH + getPaddingBottom());
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            int x = getPaddingLeft(), y = getPaddingTop(), rowH = 0;
+            int right = r - l - getPaddingRight();
+            for (int i = 0; i < getChildCount(); i++) {
+                View c = getChildAt(i);
+                int cw = c.getMeasuredWidth(), ch = c.getMeasuredHeight();
+                if (x + cw > right && x > getPaddingLeft()) { x = getPaddingLeft(); y += rowH + gap; rowH = 0; }
+                c.layout(x, y, x + cw, y + ch);
+                x += cw + gap;
+                rowH = Math.max(rowH, ch);
+            }
+        }
+    }
+}

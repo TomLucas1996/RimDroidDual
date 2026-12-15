@@ -381,6 +381,16 @@ public class InstanceSettings {
         real.edit().putBoolean(pfx + "second_screen_controls", v).apply();
     }
 
+    /** RimWorld 1.7: the second screen shows the game's UI rebuilt (tabs, selection, commands), not the
+     *  touch controls (still one tap away there). Default ON; needs isSecondScreenControls(). */
+    public boolean isSecondScreenGameUi() {
+        return real.getBoolean(pfx + "second_screen_game_ui", true);
+    }
+
+    public void setSecondScreenGameUi(boolean v) {
+        real.edit().putBoolean(pfx + "second_screen_game_ui", v).apply();
+    }
+
     public String getSecondScreenControlsJson() {
         return real.getString(pfx + "controls_second_screen", null);
     }

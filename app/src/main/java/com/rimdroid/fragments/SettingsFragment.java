@@ -101,6 +101,9 @@ public class SettingsFragment extends Fragment {
         swDragPan.setOnCheckedChangeListener((btn, checked) -> inst.setDragPan(checked));
         swSecondScreen.setChecked(inst.isSecondScreenControls());
         swSecondScreen.setOnCheckedChangeListener((btn, checked) -> inst.setSecondScreenControls(checked));
+        Switch swSecondScreenUi = view.findViewById(R.id.sw_second_screen_game_ui);
+        swSecondScreenUi.setChecked(inst.isSecondScreenGameUi());
+        swSecondScreenUi.setOnCheckedChangeListener((btn, checked) -> inst.setSecondScreenGameUi(checked));
         // Mirrored landscape: opt-in for USB-C gamepad cradles that hold the phone the other way up.
         // Takes effect on the next launch (orientation is requested once in GameActivity.onCreate).
         swReverse.setChecked(inst.isReverseLandscape());

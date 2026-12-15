@@ -1,0 +1,710 @@
+// RimDroidDualBridge — the game side of the dual-screen UI on RimWorld 1.7 (.NET engine).
+//
+// A second startup hook (listed before RimDroidClrHooks, whose Initialize never returns on 1.7.5013+).
+// It only runs when the app sets RIMDROID_DUAL_TOKEN (the instance's "game UI on the second screen").
+//
+// The app's bottom screen (com.rimdroid.dual.DualUiClient) connects to 127.0.0.1:RIMDROID_DUAL_PORT,
+// sends {"c":"hello","token":...} and then gets one JSON line per change of what it shows: the main
+// tabs, game speed, the selection and its gizmos (commands). It sends commands back ("tab", "speed",
+// "pause", "gizmo", "deselect", "hideTop"). Everything touching the game runs on the game's thread,
+// through Waylith's AndroidHost.Post (as RimDroidClrHooks' placing pump), about ten times a second.
+//
+// Reflection only: no game assembly is referenced or shipped. Every lookup may fail on another game
+// build; what fails is left out of the state and logged once.
+//
+// hideTop: the game's own bottom bar (main buttons) and the inspect pane with its gizmo grid are
+// hidden while the bottom screen shows them: MainButtonDef.buttonVisible off, the Inspect tab closed
+// whenever it opens (the selection must survive that; if it does not, inspect hiding turns itself off).
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+internal static class StartupHook
+{
+    public static void Initialize()
+    {
+        try { DualBridge.Start(); }
+        catch (Exception e) { DualBridge.Log(6, "start failed: " + e); }
+    }
+}
+
+internal static class DualBridge
+{
+    const string Tag = "RimDroid/DualBridge";
+    const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+
+    static string token;
+    static int port;
+
+    // ---- threads ----------------------------------------------------------------------------------
+
+    static readonly object gate = new object();
+    static readonly Queue<JsonElement> commands = new Queue<JsonElement>();
+    static Stream clientStream;        // the connected, authenticated client (null: none)
+    static int clientGeneration;       // bumps on each new client: the next state is sent in full
+    static string lastSent;
+    static volatile bool hideTopWanted;
+    static int pumpPending;
+
+    public static void Start()
+    {
+        token = Environment.GetEnvironmentVariable("RIMDROID_DUAL_TOKEN");
+        if (string.IsNullOrEmpty(token)) return;   // the feature is off for this instance
+        if (!int.TryParse(Environment.GetEnvironmentVariable("RIMDROID_DUAL_PORT"), out port)) port = 47617;
+        new Thread(ServerLoop) { IsBackground = true, Name = "rd-dual-server" }.Start();
+        new Thread(PumpLoop) { IsBackground = true, Name = "rd-dual-pump" }.Start();
+        Log(4, "started on 127.0.0.1:" + port);
+    }
+
+    static void ServerLoop()
+    {
+        TcpListener listener;
+        try
+        {
+            listener = new TcpListener(IPAddress.Loopback, port);
+            listener.Start();
+        }
+        catch (Exception e) { Log(6, "cannot listen on " + port + ": " + e.Message); return; }
+        for (;;)
+        {
+            TcpClient c;
+            try { c = listener.AcceptTcpClient(); }
+            catch (Exception e) { Log(5, "accept: " + e.Message); Thread.Sleep(500); continue; }
+            new Thread(() => ServeClient(c)) { IsBackground = true, Name = "rd-dual-client" }.Start();
+        }
+    }
+
+    static void ServeClient(TcpClient c)
+    {
+        NetworkStream s = null;
+        bool authed = false;
+        try
+        {
+            c.NoDelay = true;
+            s = c.GetStream();
+            var reader = new StreamReader(s, new UTF8Encoding(false));
+            string line;
+            while ((line = reader.ReadLine()) != null)
+            {
+                JsonElement msg;
+                try { msg = JsonDocument.Parse(line).RootElement.Clone(); }
+                catch { continue; }
+                string cmd = Str(msg, "c");
+                if (!authed)
+                {
+                    if (cmd != "hello" || Str(msg, "token") != token) { Log(5, "client refused"); break; }
+                    authed = true;
+                    lock (gate)
+                    {
+                        try { clientStream?.Dispose(); } catch { }
+                        clientStream = s;
+                        clientGeneration++;
+                        lastSent = null;
+                    }
+                    hideTopWanted = Bool(msg, "hideTop");
+                    Log(4, "client connected (hideTop=" + hideTopWanted + ")");
+                    continue;
+                }
+                if (cmd == "hideTop") { hideTopWanted = Bool(msg, "v"); continue; }
+                lock (gate) { if (commands.Count < 64) commands.Enqueue(msg); }
+            }
+        }
+        catch (Exception e) { if (authed) Log(4, "client gone: " + e.Message); }
+        finally
+        {
+            lock (gate)
+            {
+                if (clientStream == s) { clientStream = null; hideTopWanted = false; }
+            }
+            try { c.Dispose(); } catch { }
+        }
+    }
+
+    static void Send(string json)
+    {
+        Stream s;
+        lock (gate) s = clientStream;
+        if (s == null) return;
+        try
+        {
+            byte[] b = Encoding.UTF8.GetBytes(json + "\n");
+            lock (s) s.Write(b, 0, b.Length);
+        }
+        catch (Exception e)
+        {
+            Log(4, "send failed: " + e.Message);
+            lock (gate) { if (clientStream == s) clientStream = null; }
+        }
+    }
+
+    // The game's thread, through Waylith's AndroidHost.Post (1.7.5013+). Older builds (GLFW) get nothing.
+    static void PumpLoop()
+    {
+        MethodInfo post = null;
+        object[] postArgs = null;
+        for (int tries = 0; post == null; tries++)
+        {
+            Thread.Sleep(1000);
+            Type host = Type.GetType("Waylith.Windowing.Backends.Android.AndroidHost, Waylith.Windowing", false);
+            Type platform = host?.Assembly.GetType("Waylith.Windowing.Backends.Android.AndroidPlatform");
+            Type action = platform != null ? typeof(Action<>).MakeGenericType(platform) : null;
+            post = action != null ? host.GetMethod("Post", BindingFlags.NonPublic | BindingFlags.Static, null, new[] { action }, null) : null;
+            if (post != null)
+            {
+                Delegate d = Delegate.CreateDelegate(action, typeof(DualBridge).GetMethod(nameof(OnGameThread), BindingFlags.NonPublic | BindingFlags.Static));
+                postArgs = new object[] { d };
+            }
+            else if (tries == 30) { Log(5, "AndroidHost.Post not found (game older than 1.7.5013?): bridge idle"); return; }
+        }
+        Log(4, "game-thread pump bound");
+        for (;;)
+        {
+            Thread.Sleep(100);
+            if (Interlocked.CompareExchange(ref pumpPending, 1, 0) != 0) continue;
+            try { post.Invoke(null, postArgs); }
+            catch { pumpPending = 0; }
+        }
+    }
+
+    static void OnGameThread(object platform)
+    {
+        try
+        {
+            if (!Bind()) return;
+            List<JsonElement> todo = null;
+            lock (gate)
+            {
+                if (commands.Count > 0) { todo = new List<JsonElement>(commands); commands.Clear(); }
+            }
+            if (todo != null) foreach (JsonElement c in todo) Run(c);
+            ApplyHideTop();
+            bool connected;
+            lock (gate) connected = clientStream != null;
+            if (!connected) return;
+            List<GizmoGroup> groups;
+            string state = BuildState(out groups);
+            if (state != null && state != lastSent)
+            {
+                lastSent = state;
+                sentGroups = groups;
+                sentVersion++;
+                Send("{\"v\":" + sentVersion + "," + state.Substring(1));
+            }
+        }
+        catch (Exception e) { LogOnce("tick", "tick failed: " + e); }
+        finally { pumpPending = 0; }
+    }
+
+    // ---- game binding -----------------------------------------------------------------------------
+
+    static bool bound;
+    static Assembly game;
+    static Type tFind, tThing, tGizmo, tCommand, tCommandToggle, tISelectable, tEvent, tMainButtonDef;
+    static PropertyInfo pCurrentMap, pTickManager, pSelector, pMainTabsRoot, pReverseDesignators;
+    static IList mainButtonDefs;
+    static object inspectDef;
+    static FieldInfo fButtonVisible;
+    static readonly Dictionary<object, bool> originalVisible = new Dictionary<object, bool>();
+
+    static bool Bind()
+    {
+        if (bound) return true;
+        if (game == null)
+        {
+            foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (a.IsDynamic) continue;
+                if (a.GetType("Verse.Find", false) != null) { game = a; break; }
+            }
+            if (game == null) return false;
+        }
+        tFind = game.GetType("Verse.Find");
+        tThing = game.GetType("Verse.Thing");
+        tGizmo = game.GetType("Verse.Gizmo");
+        tCommand = game.GetType("Verse.Command");
+        tCommandToggle = game.GetType("Verse.Command_Toggle");
+        tISelectable = game.GetType("Verse.ISelectable");
+        tMainButtonDef = FindType("MainButtonDef");
+        tEvent = FindTypeAnywhere("UnityEngine.Event");
+        pCurrentMap = tFind?.GetProperty("CurrentMap", All);
+        pTickManager = tFind?.GetProperty("TickManager", All);
+        pSelector = tFind?.GetProperty("Selector", All);
+        pMainTabsRoot = tFind?.GetProperty("MainTabsRoot", All);
+        pReverseDesignators = tFind?.GetProperty("ReverseDesignatorDatabase", All);
+        if (tMainButtonDef != null)
+        {
+            Type db = game.GetType("Verse.DefDatabase`1")?.MakeGenericType(tMainButtonDef);
+            mainButtonDefs = db?.GetProperty("AllDefsListForReading", All)?.GetValue(null) as IList;
+            fButtonVisible = tMainButtonDef.GetField("buttonVisible", All);
+            Type defOf = FindType("MainButtonDefOf");
+            inspectDef = defOf?.GetField("Inspect", All)?.GetValue(null);
+        }
+        if (pCurrentMap == null || pSelector == null || mainButtonDefs == null) return false;
+        bound = true;
+        Log(4, "bound to " + game.GetName().Name + ": tabs=" + mainButtonDefs.Count + " event=" + (tEvent != null)
+            + " reverseDesignators=" + (pReverseDesignators != null) + " inspect=" + (inspectDef != null));
+        return true;
+    }
+
+    static Type FindType(string simpleName)
+    {
+        return game.GetType("RimWorld." + simpleName, false) ?? game.GetType("Verse." + simpleName, false);
+    }
+
+    static Type FindTypeAnywhere(string fullName)
+    {
+        foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
+        {
+            if (a.IsDynamic) continue;
+            Type t = a.GetType(fullName, false);
+            if (t != null) return t;
+        }
+        return null;
+    }
+
+    // ---- state ------------------------------------------------------------------------------------
+
+    sealed class GizmoGroup
+    {
+        public object first;
+        public List<object> members = new List<object>();
+    }
+
+    static List<GizmoGroup> gizmoGroups = new List<GizmoGroup>();
+    static List<GizmoGroup> sentGroups = new List<GizmoGroup>();   // the gizmos of the last state sent
+    static int sentVersion;
+
+    static string BuildState(out List<GizmoGroup> groups)
+    {
+        groups = null;
+        var ms = new MemoryStream();
+        using (var w = new Utf8JsonWriter(ms))
+        {
+            w.WriteStartObject();
+            w.WriteString("t", "state");
+            object map = Get(pCurrentMap, null);
+            w.WriteBoolean("inGame", map != null);
+            WriteSpeed(w);
+            WriteTabs(w);
+            WriteSelection(w, map != null);
+            w.WriteEndObject();
+        }
+        groups = gizmoGroups;
+        return Encoding.UTF8.GetString(ms.ToArray());
+    }
+
+    static void WriteSpeed(Utf8JsonWriter w)
+    {
+        object tm = Get(pTickManager, null);
+        if (tm == null) return;
+        try
+        {
+            object speed = tm.GetType().GetProperty("CurTimeSpeed", All)?.GetValue(tm);
+            if (speed != null) w.WriteNumber("speed", Convert.ToInt32(speed));
+            object paused = tm.GetType().GetProperty("Paused", All)?.GetValue(tm);
+            if (paused is bool p) w.WriteBoolean("paused", p);
+        }
+        catch (Exception e) { LogOnce("speed", "speed: " + e.Message); }
+    }
+
+    static void WriteTabs(Utf8JsonWriter w)
+    {
+        object root = Get(pMainTabsRoot, null);
+        object open = null;
+        try { open = root?.GetType().GetProperty("OpenTab", All)?.GetValue(root); } catch { }
+        w.WriteStartArray("tabs");
+        foreach (object def in mainButtonDefs)
+        {
+            try
+            {
+                if (def == null || ReferenceEquals(def, inspectDef)) continue;
+                bool visible = originalVisible.TryGetValue(def, out bool ov) ? ov : (fButtonVisible == null || (bool)fButtonVisible.GetValue(def));
+                if (!visible) continue;
+                object worker = def.GetType().GetProperty("Worker", All)?.GetValue(def);
+                bool disabled = false;
+                if (worker != null)
+                {
+                    object v = worker.GetType().GetProperty("Disabled", All)?.GetValue(worker);
+                    if (v is bool b) disabled = b;
+                }
+                w.WriteStartObject();
+                w.WriteString("id", DefName(def));
+                w.WriteString("label", Label(def));
+                w.WriteBoolean("active", ReferenceEquals(def, open));
+                if (disabled) w.WriteBoolean("disabled", true);
+                w.WriteEndObject();
+            }
+            catch (Exception e) { LogOnce("tab", "tab: " + e.Message); }
+        }
+        w.WriteEndArray();
+    }
+
+    static void WriteSelection(Utf8JsonWriter w, bool inGame)
+    {
+        gizmoGroups = new List<GizmoGroup>();
+        IList selected = SelectedObjects();
+        w.WriteStartObject("sel");
+        int count = selected?.Count ?? 0;
+        w.WriteNumber("count", count);
+        if (count > 0)
+        {
+            object first = selected[0];
+            w.WriteString("label", count == 1 ? Label(first) : Label(first) + " (+" + (count - 1) + ")");
+            if (count == 1)
+            {
+                string info = null;
+                try { info = first.GetType().GetMethod("GetInspectString", All, null, Type.EmptyTypes, null)?.Invoke(first, null) as string; }
+                catch { }
+                if (!string.IsNullOrEmpty(info))
+                {
+                    info = StripTags(info);
+                    if (info.Length > 600) info = info.Substring(0, 600);
+                    w.WriteString("info", info);
+                }
+            }
+        }
+        w.WriteEndObject();
+        w.WriteStartArray("gizmos");
+        if (inGame && count > 0)
+        {
+            CollectGizmos(selected);
+            for (int i = 0; i < gizmoGroups.Count; i++) WriteGizmo(w, i, gizmoGroups[i]);
+        }
+        w.WriteEndArray();
+    }
+
+    static IList SelectedObjects()
+    {
+        object sel = Get(pSelector, null);
+        if (sel == null) return null;
+        try { return sel.GetType().GetProperty("SelectedObjects", All)?.GetValue(sel) as IList; }
+        catch { return null; }
+    }
+
+    static void CollectGizmos(IList selected)
+    {
+        var all = new List<object>();
+        MethodInfo getGizmos = tISelectable?.GetMethod("GetGizmos");
+        foreach (object o in selected)
+        {
+            if (o == null || getGizmos == null || !tISelectable.IsInstanceOfType(o)) continue;
+            try
+            {
+                if (getGizmos.Invoke(o, null) is IEnumerable gizmos)
+                    foreach (object g in gizmos) if (g != null) all.Add(g);
+            }
+            catch (Exception e) { LogOnce("gizmos", "GetGizmos: " + (e.InnerException ?? e).Message); }
+            AddReverseDesignations(o, all);
+        }
+        MethodInfo groupsWith = tGizmo?.GetMethod("GroupsWith", All);
+        PropertyInfo visibleProp = tGizmo?.GetProperty("Visible", All);
+        foreach (object g in all)
+        {
+            try { if (visibleProp != null && visibleProp.GetValue(g) is bool vis && !vis) continue; } catch { }
+            GizmoGroup into = null;
+            if (groupsWith != null)
+            {
+                foreach (GizmoGroup gg in gizmoGroups)
+                {
+                    try { if ((bool)groupsWith.Invoke(gg.first, new[] { g })) { into = gg; break; } }
+                    catch { }
+                }
+            }
+            if (into == null) { into = new GizmoGroup { first = g }; gizmoGroups.Add(into); }
+            into.members.Add(g);
+        }
+        PropertyInfo orderProp = tGizmo?.GetProperty("Order", All);
+        if (orderProp != null)
+        {
+            var keyed = new List<KeyValuePair<float, GizmoGroup>>();
+            for (int i = 0; i < gizmoGroups.Count; i++)
+            {
+                float order = 0f;
+                try { order = Convert.ToSingle(orderProp.GetValue(gizmoGroups[i].first)); } catch { }
+                keyed.Add(new KeyValuePair<float, GizmoGroup>(order + i * 1e-4f, gizmoGroups[i]));   // stable
+            }
+            keyed.Sort((a, b) => a.Key.CompareTo(b.Key));
+            gizmoGroups = keyed.ConvertAll(k => k.Value);
+        }
+    }
+
+    // As InspectGizmoGrid: the reverse designators (hunt, deconstruct, cut ...) that accept the thing.
+    static void AddReverseDesignations(object thing, List<object> into)
+    {
+        if (pReverseDesignators == null || tThing == null || !tThing.IsInstanceOfType(thing)) return;
+        try
+        {
+            object db = pReverseDesignators.GetValue(null);
+            if (!(db?.GetType().GetProperty("AllDesignators", All)?.GetValue(db) is IEnumerable designators)) return;
+            foreach (object des in designators)
+            {
+                try
+                {
+                    MethodInfo can = des.GetType().GetMethod("CanDesignateThing", All, null, new[] { tThing }, null);
+                    object report = can?.Invoke(des, new[] { thing });
+                    object accepted = report?.GetType().GetProperty("Accepted", All)?.GetValue(report)
+                                      ?? report?.GetType().GetField("accepted", All)?.GetValue(report);
+                    if (!(accepted is bool ok) || !ok) continue;
+                    MethodInfo create = des.GetType().GetMethod("CreateReverseDesignationCommand", All, null, new[] { tThing }, null);
+                    object cmd = create?.Invoke(des, new[] { thing });
+                    if (cmd != null) into.Add(cmd);
+                }
+                catch { }
+            }
+        }
+        catch (Exception e) { LogOnce("reverse", "reverse designators: " + e.Message); }
+    }
+
+    static void WriteGizmo(Utf8JsonWriter w, int index, GizmoGroup group)
+    {
+        object g = group.first;
+        Type t = g.GetType();
+        string label = null, desc = null, reason = null;
+        bool disabled = false;
+        try { label = t.GetProperty("LabelCap", All)?.GetValue(g)?.ToString(); } catch { }
+        if (string.IsNullOrEmpty(label)) try { label = t.GetField("defaultLabel", All)?.GetValue(g)?.ToString(); } catch { }
+        try { desc = t.GetProperty("Desc", All)?.GetValue(g)?.ToString(); } catch { }
+        if (string.IsNullOrEmpty(desc)) try { desc = t.GetField("defaultDesc", All)?.GetValue(g)?.ToString(); } catch { }
+        try { disabled = t.GetField("disabled", All)?.GetValue(g) is bool d && d; } catch { }
+        try { reason = t.GetField("disabledReason", All)?.GetValue(g)?.ToString(); } catch { }
+        if (string.IsNullOrEmpty(label))
+        {
+            label = !string.IsNullOrEmpty(desc) ? FirstLine(desc) : t.Name;
+            if (label.Length > 40) label = label.Substring(0, 40);
+        }
+        w.WriteStartObject();
+        w.WriteNumber("i", index);
+        w.WriteString("label", StripTags(label));
+        if (!string.IsNullOrEmpty(desc)) w.WriteString("desc", StripTags(desc.Length > 400 ? desc.Substring(0, 400) : desc));
+        if (disabled)
+        {
+            w.WriteBoolean("disabled", true);
+            if (!string.IsNullOrEmpty(reason)) w.WriteString("reason", StripTags(reason));
+        }
+        if (tCommandToggle != null && tCommandToggle.IsInstanceOfType(g))
+        {
+            try
+            {
+                if (tCommandToggle.GetField("isActive", All)?.GetValue(g) is Delegate active)
+                    w.WriteBoolean("toggle", (bool)active.DynamicInvoke());
+            }
+            catch { }
+        }
+        if (group.members.Count > 1) w.WriteNumber("n", group.members.Count);
+        w.WriteEndObject();
+    }
+
+    // ---- commands ---------------------------------------------------------------------------------
+
+    static void Run(JsonElement c)
+    {
+        string cmd = Str(c, "c");
+        try
+        {
+            switch (cmd)
+            {
+                case "tab": OpenTab(Str(c, "id")); break;
+                case "speed": SetSpeed(Int(c, "v")); break;
+                case "pause": Call(Get(pTickManager, null), "TogglePaused"); break;
+                case "gizmo": ClickGizmo(Int(c, "i"), Int(c, "v")); break;
+                case "deselect": Call(Get(pSelector, null), "ClearSelection"); break;
+            }
+        }
+        catch (Exception e) { Log(5, "command " + cmd + " failed: " + (e.InnerException ?? e)); }
+    }
+
+    static void OpenTab(string id)
+    {
+        foreach (object def in mainButtonDefs)
+        {
+            if (def == null || DefName(def) != id) continue;
+            object worker = def.GetType().GetProperty("Worker", All)?.GetValue(def);
+            MethodInfo activate = worker?.GetType().GetMethod("InterfaceTryActivate", All, null, Type.EmptyTypes, null);
+            if (activate != null) { activate.Invoke(worker, null); return; }
+            object root = Get(pMainTabsRoot, null);
+            MethodInfo toggle = root?.GetType().GetMethod("ToggleTab", All);
+            if (toggle != null)
+            {
+                ParameterInfo[] ps = toggle.GetParameters();
+                toggle.Invoke(root, ps.Length == 2 ? new object[] { def, true } : new object[] { def });
+            }
+            return;
+        }
+    }
+
+    static void SetSpeed(int speed)
+    {
+        object tm = Get(pTickManager, null);
+        PropertyInfo p = tm?.GetType().GetProperty("CurTimeSpeed", All);
+        if (p == null || !p.CanWrite) return;
+        p.SetValue(tm, Enum.ToObject(p.PropertyType, speed));
+    }
+
+    // Only a gizmo of the state the client saw (v): the groups are rebuilt every state.
+    static void ClickGizmo(int index, int version)
+    {
+        if (version != sentVersion || index < 0 || index >= sentGroups.Count) { Log(4, "gizmo " + index + " is stale"); return; }
+        GizmoGroup group = sentGroups[index];
+        object g = group.first;
+        if (g.GetType().GetField("disabled", All)?.GetValue(g) is bool d && d) return;
+        object ev = null;
+        try { if (tEvent != null) ev = Activator.CreateInstance(tEvent); } catch { }
+        MethodInfo process = g.GetType().GetMethod("ProcessInput", All, null, tEvent != null ? new[] { tEvent } : Type.EmptyTypes, null)
+                             ?? FindByName(g.GetType(), "ProcessInput");
+        if (process == null) { Log(5, "no ProcessInput on " + g.GetType().Name); return; }
+        process.Invoke(g, process.GetParameters().Length == 1 ? new[] { ev } : null);
+        // As GizmoGridDrawer: the group's other members that inherit the interaction get it too.
+        MethodInfo inherit = tGizmo?.GetMethod("InheritInteractionsFrom", All);
+        if (inherit == null) return;
+        foreach (object other in group.members)
+        {
+            if (ReferenceEquals(other, g)) continue;
+            try
+            {
+                if ((bool)inherit.Invoke(other, new[] { g }))
+                {
+                    MethodInfo p2 = FindByName(other.GetType(), "ProcessInput");
+                    p2?.Invoke(other, p2.GetParameters().Length == 1 ? new[] { ev } : null);
+                }
+            }
+            catch { }
+        }
+    }
+
+    // ---- hiding the game's own bottom UI -----------------------------------------------------------
+
+    static bool hideApplied;
+    static bool inspectHidingBroken;
+
+    static void ApplyHideTop()
+    {
+        bool want = hideTopWanted && Get(pCurrentMap, null) != null;
+        if (fButtonVisible != null && want != hideApplied)
+        {
+            foreach (object def in mainButtonDefs)
+            {
+                if (def == null) continue;
+                try
+                {
+                    if (want)
+                    {
+                        originalVisible[def] = (bool)fButtonVisible.GetValue(def);
+                        fButtonVisible.SetValue(def, false);
+                    }
+                    else if (originalVisible.TryGetValue(def, out bool v)) fButtonVisible.SetValue(def, v);
+                }
+                catch { }
+            }
+            if (!want) originalVisible.Clear();
+            hideApplied = want;
+            Log(4, want ? "game bottom bar hidden" : "game bottom bar restored");
+        }
+        if (want && !inspectHidingBroken && inspectDef != null) CloseInspectPane();
+    }
+
+    static void CloseInspectPane()
+    {
+        object root = Get(pMainTabsRoot, null);
+        object open = root?.GetType().GetProperty("OpenTab", All)?.GetValue(root);
+        if (!ReferenceEquals(open, inspectDef)) return;
+        IList before = SelectedObjects();
+        var keep = before != null ? new List<object>(AsObjects(before)) : new List<object>();
+        MethodInfo escape = root.GetType().GetMethod("EscapeCurrentTab", All);
+        if (escape == null) { inspectHidingBroken = true; Log(5, "no EscapeCurrentTab: inspect pane stays"); return; }
+        escape.Invoke(root, escape.GetParameters().Length == 1 ? new object[] { false } : null);
+        IList after = SelectedObjects();
+        if (keep.Count > 0 && (after == null || after.Count == 0))
+        {
+            // Closing the pane dropped the selection on this build: put it back, leave the pane alone.
+            inspectHidingBroken = true;
+            object sel = Get(pSelector, null);
+            MethodInfo select = sel?.GetType().GetMethod("Select", All);
+            if (select != null)
+            {
+                foreach (object o in keep)
+                {
+                    try
+                    {
+                        ParameterInfo[] ps = select.GetParameters();
+                        object[] args = new object[ps.Length];
+                        args[0] = o;
+                        for (int i = 1; i < ps.Length; i++) args[i] = ps[i].ParameterType == typeof(bool) ? (object)false : null;
+                        select.Invoke(sel, args);
+                    }
+                    catch { }
+                }
+            }
+            Log(5, "closing the inspect pane clears the selection here: inspect pane stays visible");
+        }
+    }
+
+    // ---- helpers ----------------------------------------------------------------------------------
+
+    static IEnumerable<object> AsObjects(IList list) { foreach (object o in list) yield return o; }
+
+    static object Get(PropertyInfo p, object target)
+    {
+        try { return p?.GetValue(target); } catch { return null; }
+    }
+
+    static void Call(object target, string method)
+    {
+        MethodInfo m = target?.GetType().GetMethod(method, All, null, Type.EmptyTypes, null);
+        m?.Invoke(target, null);
+    }
+
+    static MethodInfo FindByName(Type t, string name)
+    {
+        foreach (MethodInfo m in t.GetMethods(All))
+            if (m.Name == name && m.GetParameters().Length <= 1) return m;
+        return null;
+    }
+
+    static string DefName(object def)
+    {
+        try { return def.GetType().GetField("defName", All)?.GetValue(def) as string ?? def.ToString(); }
+        catch { return def.ToString(); }
+    }
+
+    static string Label(object o)
+    {
+        if (o == null) return "";
+        string s = null;
+        try { s = o.GetType().GetProperty("LabelCap", All)?.GetValue(o)?.ToString(); } catch { }
+        if (string.IsNullOrEmpty(s)) try { s = o.GetType().GetProperty("Label", All)?.GetValue(o)?.ToString(); } catch { }
+        if (string.IsNullOrEmpty(s)) try { s = o.GetType().GetField("label", All)?.GetValue(o)?.ToString(); } catch { }
+        if (string.IsNullOrEmpty(s)) s = o.ToString();
+        return StripTags(s);
+    }
+
+    static readonly Regex tags = new Regex("<[^>]*>", RegexOptions.Compiled);
+    static string StripTags(string s) => s == null ? null : tags.Replace(s, "");
+    static string FirstLine(string s) { int n = s.IndexOf('\n'); return n < 0 ? s : s.Substring(0, n); }
+
+    static string Str(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+    static int Int(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.Number ? v.GetInt32() : -1;
+    static bool Bool(JsonElement e, string name) =>
+        e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out JsonElement v) && v.ValueKind == JsonValueKind.True;
+
+    static readonly HashSet<string> logged = new HashSet<string>();
+    static void LogOnce(string key, string text) { lock (logged) { if (!logged.Add(key)) return; } Log(5, text); }
+
+    [DllImport("log", EntryPoint = "__android_log_write")]
+    static extern int AndroidLog(int priority, string tag, string text);
+
+    internal static void Log(int priority, string text)
+    {
+        try { AndroidLog(priority, Tag, text); } catch { }
+    }
+}

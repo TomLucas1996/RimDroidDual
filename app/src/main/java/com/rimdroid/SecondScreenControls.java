@@ -48,6 +48,16 @@ public final class SecondScreenControls implements DisplayManager.DisplayListene
 
     private ControlsPresentation presentation;
     private boolean started;
+    // RimWorld 1.7: the game's UI rebuilt for this screen (DualUiView), the touch controls one tap away.
+    private com.rimdroid.dual.DualUiClient nativeUi;
+    private Runnable onEscape;
+    private boolean showTouchpad;
+
+    /** Show the game's UI (from the 1.7 bridge) instead of the touch controls; call before start(). */
+    public void setNativeUi(com.rimdroid.dual.DualUiClient client, Runnable onEscape) {
+        this.nativeUi = client;
+        this.onEscape = onEscape;
+    }
 
     public SecondScreenControls(Activity activity, InputControlsView mainControls, String instanceName,
                                 Listener listener) {
@@ -146,6 +156,7 @@ public final class SecondScreenControls implements DisplayManager.DisplayListene
         ControlsPresentation p = presentation;
         presentation = null;
         if (p != null) {
+            if (nativeUi != null) nativeUi.setListener(null);
             if (p.controls != null) p.controls.resetAll();   // nothing stays held
             try { p.dismiss(); } catch (Throwable ignored) {}
         }
@@ -215,6 +226,47 @@ public final class SecondScreenControls implements DisplayManager.DisplayListene
             controls.setCursorOwner(mainControls);
             root.addView(controls, new FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            if (nativeUi != null) {
+                com.rimdroid.dual.DualUiView[] gameUi = new com.rimdroid.dual.DualUiView[1];
+                android.widget.TextView back = new android.widget.TextView(getContext());
+                Runnable showUi = () -> {
+                    showTouchpad = false;
+                    controls.resetAll();
+                    controls.setVisibility(android.view.View.GONE);
+                    back.setVisibility(android.view.View.GONE);
+                    gameUi[0].setVisibility(android.view.View.VISIBLE);
+                };
+                gameUi[0] = new com.rimdroid.dual.DualUiView(getContext(), nativeUi, () -> {
+                    showTouchpad = true;
+                    gameUi[0].setVisibility(android.view.View.GONE);
+                    controls.setVisibility(android.view.View.VISIBLE);
+                    back.setVisibility(android.view.View.VISIBLE);
+                }, onEscape);
+                root.addView(gameUi[0], new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                // From the touch controls back to the game's UI: a small button at the top centre.
+                float dp = getContext().getResources().getDisplayMetrics().density;
+                back.setText("Game UI");
+                back.setTextColor(0xFFE8E8E8);
+                back.setTextSize(13);
+                back.setGravity(android.view.Gravity.CENTER);
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setColor(0xCC3D6FB6);
+                bg.setCornerRadius(8 * dp);
+                back.setBackground(bg);
+                back.setOnClickListener(v -> showUi.run());
+                FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams((int) (110 * dp), (int) (40 * dp),
+                        android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL);
+                blp.topMargin = (int) (4 * dp);
+                root.addView(back, blp);
+                if (showTouchpad) {
+                    gameUi[0].setVisibility(android.view.View.GONE);
+                } else {
+                    controls.setVisibility(android.view.View.GONE);
+                    back.setVisibility(android.view.View.GONE);
+                }
+                nativeUi.setListener(gameUi[0]);
+            }
             setContentView(root);
             try {
                 android.view.WindowInsetsController c = getWindow().getInsetsController();

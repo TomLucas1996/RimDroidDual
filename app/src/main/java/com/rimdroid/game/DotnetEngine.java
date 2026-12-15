@@ -94,6 +94,12 @@ public final class DotnetEngine {
         return f.isFile() ? f : null;
     }
 
+    /** RimDroidDualBridge.dll (tools/rimworld17/dualbridge, built by CI): the dual-screen UI's game side. */
+    static File dualBridgeFile(Context context) throws IOException {
+        File f = new File(extracted(context, HOOKS_ASSETS), "RimDroidDualBridge.dll");
+        return f.isFile() ? f : null;
+    }
+
     /** An assets folder, copied out of the APK into files/ under the same path once per APK install. */
     private static File extracted(Context context, String assets) throws IOException {
         File dir = new File(context.getFilesDir(), assets);
@@ -167,7 +173,13 @@ public final class DotnetEngine {
         props.add(new String[] { "APP_CONTEXT_BASE_DIRECTORY", game.getAbsolutePath() + "/" });
         props.add(new String[] { "NATIVE_DLL_SEARCH_DIRECTORIES", nativeDirs });
         props.add(new String[] { "RUNTIME_IDENTIFIER", "android-arm64" });
-        if (hooks != null) props.add(new String[] { "STARTUP_HOOKS", hooks.getCanonicalPath() });
+        // The dual-screen bridge first: RimDroidClrHooks' Initialize never returns on 1.7.5013+ (it
+        // parks the thread that ran it), so a hook after it would never run. The bridge stays idle
+        // unless ClrActivity set RIMDROID_DUAL_TOKEN.
+        File bridge = dualBridgeFile(context);
+        String startupHooks = hooks != null ? hooks.getCanonicalPath() : null;
+        if (bridge != null) startupHooks = bridge.getCanonicalPath() + (startupHooks != null ? ":" + startupHooks : "");
+        if (startupHooks != null) props.add(new String[] { "STARTUP_HOOKS", startupHooks });
         // Globalization stays on: RimWorld sets real cultures (en-US and the player's language), which
         // invariant mode refuses ("Only the invariant culture is supported"). .NET for Android uses
         // the system's ICU.

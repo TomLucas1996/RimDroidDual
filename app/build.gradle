@@ -102,6 +102,7 @@ android {
             if (dotnetEngineEnabled) {
                 assets.srcDirs += "$buildDir/dotnet/assets"
                 assets.srcDirs += "src/dotnet/assets"   // RimDroidClrHooks.dll (tools/rimworld17/build_clrhooks.sh)
+                assets.srcDirs += "$buildDir/dualbridge/assets"   // RimDroidDualBridge.dll (tools/rimworld17/build_dualbridge.sh, CI)
                 jniLibs.srcDirs += "$buildDir/dotnet/jniLibs"
             }
         }

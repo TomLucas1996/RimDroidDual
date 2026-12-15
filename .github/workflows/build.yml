@@ -105,6 +105,14 @@ jobs:
       - name: Clean
         run: ./gradlew clean
 
+      # The game side of the dual-screen UI on RimWorld 1.7 (tools/rimworld17/dualbridge), compiled
+      # against the .NET runtime pack that fetchDotnetRuntime unpacks.
+      - name: Build the RimWorld 1.7 dual-screen bridge
+        run: |
+          ./gradlew fetchDotnetRuntime
+          CSC_DLL=$(ls /usr/share/dotnet/sdk/*/Roslyn/bincore/csc.dll | sort -V | tail -n 1)
+          CSC_DLL="$CSC_DLL" DOTNET=dotnet sh tools/rimworld17/build_dualbridge.sh
+
       - name: Build Debug APK
         run: ./gradlew assembleDebug
         env:

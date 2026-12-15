@@ -272,9 +272,17 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
         // the focused view only, so the surface takes focus.
         gamepad = new com.rimdroid.input.GamepadHandler(this, input.controls);
         // Dual screen (AYN Thor): the controls on the second display, the game alone on this one.
-        if (SecondScreenControls.enabledFor(instanceName))
-            secondScreen = new SecondScreenControls(this, input.controls, instanceName,
-                    input.controls::setElementsSuppressed);
+        if (SecondScreenControls.enabledFor(instanceName)) {
+            boolean gameUi = new InstanceSettings(instanceName).isSecondScreenGameUi();
+            secondScreen = new SecondScreenControls(this, input.controls, instanceName, active -> {
+                input.controls.setElementsSuppressed(active);
+                if (gameUi) dualUi.setHideTop(active);   // the game's own bottom bar only while ours shows
+            });
+            if (gameUi) {
+                secondScreen.setNativeUi(dualUi, () -> ClrInput.tapKey(ClrInput.ESCAPE));
+                dualUi.start();
+            }
+        }
         surface.setFocusable(true);
         surface.setFocusableInTouchMode(true);
         surface.requestFocus();
@@ -336,6 +344,12 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
             // Android 13). W^X is a hardening feature the game gains nothing from; startup is a bit
             // faster without it.
             android.system.Os.setenv("DOTNET_EnableWriteXorExecute", "0", true);
+            // Dual screen: RimDroidDualBridge (a startup hook) serves the game's UI to the second screen,
+            // only when the instance wants it there; the token keeps other apps off the port.
+            if (SecondScreenControls.enabledFor(gi.getName()) && gi.settings().isSecondScreenGameUi()) {
+                android.system.Os.setenv("RIMDROID_DUAL_TOKEN", com.rimdroid.dual.DualUiClient.token(), true);
+                android.system.Os.setenv("RIMDROID_DUAL_PORT", String.valueOf(com.rimdroid.dual.DualUiClient.PORT), true);
+            }
             // Harmony's MonoMod drops a native helper into /tmp, which Android does not have
             // (mkstemp: permission denied, every patch failed); librdglibc swaps the helper there.
             File monomodDrop = new File(getCacheDir(), "monomod");
@@ -563,6 +577,8 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
     }
 
     private SecondScreenControls secondScreen;
+    // The game's UI on the second screen (RimWorld 1.7): one client per process, as the game.
+    private static final com.rimdroid.dual.DualUiClient dualUi = new com.rimdroid.dual.DualUiClient();
 
     @Override protected void onPause() {
         resumed = false;
