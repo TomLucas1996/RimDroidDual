@@ -29,22 +29,56 @@ final class DualStorageView extends LinearLayout {
             ON = 0xFF2E7D4F, PARTIAL = 0xFF7D6A2E, OFF = 0xFF23272E, ROW = 0xFF262B33;
 
     private final DualUiClient client;
-    private final LinearLayout priRow, rangeBox, pathRow, rows;
+    private final LinearLayout priRow, rangeBox, pathRow, rows, itemsPage, settingsPage, tabRow;
     private final ScrollView rowScroll;
+    private boolean settingsTab;   // false: what may be stored (Items); true: priority, hit points, quality
     private String lastHead, lastRows, lastPath;
     private boolean dragging;     // a slider in use: no rebuild under the finger
 
     DualStorageView(Context context, DualUiClient client) {
         super(context);
         this.client = client;
-        setOrientation(VERTICAL);
-        setPadding(dp(6), dp(2), dp(6), dp(6));
+        setOrientation(HORIZONTAL);   // the tabs in a column on the left, as the Architect's categories
+        setPadding(dp(6), dp(6), dp(6), dp(6));
 
+        // Two tabs: Items (the tree) and Settings (priority, hit points, quality).
+        tabRow = new LinearLayout(context);
+        tabRow.setOrientation(VERTICAL);
+        addView(tabRow, new LayoutParams(dp(100), ViewGroup.LayoutParams.MATCH_PARENT));
+        for (int i = 0; i < 2; i++) {
+            final boolean settings = i == 1;
+            TextView b = button(settings ? "Settings" : "Items", 14);
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            b.setPadding(dp(10), 0, dp(6), 0);
+            b.setOnClickListener(v -> { settingsTab = settings; showTab(); });
+            LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+            lp.bottomMargin = dp(4);
+            tabRow.addView(b, lp);
+        }
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(VERTICAL);
+        LayoutParams clp = new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        clp.leftMargin = dp(6);
+        addView(content, clp);
+
+        settingsPage = new LinearLayout(context);
+        settingsPage.setOrientation(VERTICAL);
+        ScrollView settingsScroll = new ScrollView(context);
+        settingsScroll.addView(settingsPage);
+        content.addView(settingsScroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        TextView priTitle = text("Priority", 14, DIM);
+        settingsPage.addView(priTitle);
         priRow = new LinearLayout(context);
-        addView(priRow, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        settingsPage.addView(priRow, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
         rangeBox = new LinearLayout(context);
         rangeBox.setOrientation(VERTICAL);
-        addView(rangeBox, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LayoutParams rbl = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rbl.topMargin = dp(10);
+        settingsPage.addView(rangeBox, rbl);
+
+        itemsPage = new LinearLayout(context);
+        itemsPage.setOrientation(VERTICAL);
+        content.addView(itemsPage, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         // The way down the tree, then Allow all / Clear all.
         LinearLayout bar = new LinearLayout(context);
@@ -63,9 +97,7 @@ final class DualStorageView extends LinearLayout {
         LayoutParams nlp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
         nlp.leftMargin = dp(4);
         bar.addView(none, nlp);
-        LayoutParams blp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        blp.topMargin = dp(4);
-        addView(bar, blp);
+        itemsPage.addView(bar, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         rowScroll = new ScrollView(context);
         rows = new LinearLayout(context);
@@ -73,7 +105,15 @@ final class DualStorageView extends LinearLayout {
         rowScroll.addView(rows);
         LayoutParams rlp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         rlp.topMargin = dp(4);
-        addView(rowScroll, rlp);
+        itemsPage.addView(rowScroll, rlp);
+        showTab();
+    }
+
+    private void showTab() {
+        itemsPage.setVisibility(settingsTab ? GONE : VISIBLE);
+        ((View) settingsPage.getParent()).setVisibility(settingsTab ? VISIBLE : GONE);
+        for (int i = 0; i < tabRow.getChildCount(); i++)
+            tabRow.getChildAt(i).setBackground(rounded((i == 1) == settingsTab ? ACTIVE : BUTTON, dp(6)));
     }
 
     void render(JSONObject store) {
@@ -95,10 +135,6 @@ final class DualStorageView extends LinearLayout {
         priRow.removeAllViews();
         JSONArray pris = store.optJSONArray("pris");
         int pri = store.optInt("pri", 2);
-        TextView t = text("Priority", 13, DIM);
-        t.setGravity(Gravity.CENTER_VERTICAL);
-        t.setPadding(0, 0, dp(6), 0);
-        priRow.addView(t, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
         if (pris != null) for (int i = 1; i < pris.length(); i++) {   // 0 is "Unstored"
             final int v = i;
             TextView b = button(pris.optString(i), 12);
@@ -107,7 +143,7 @@ final class DualStorageView extends LinearLayout {
             b.setBackground(rounded(i == pri ? ACTIVE : BUTTON, dp(6)));
             b.setOnClickListener(x -> sendInt("pri", "v", v));
             LayoutParams lp = new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
-            lp.leftMargin = dp(3);
+            if (i > 1) lp.leftMargin = dp(4);
             priRow.addView(b, lp);
         }
 
@@ -139,11 +175,11 @@ final class DualStorageView extends LinearLayout {
     /** A range as two sliders (from, to) and its text: "Hit points  25% – 100%". */
     private View range(String title, int max, int lo, int hi, Fmt fmt, OnRange done) {
         LinearLayout box = new LinearLayout(getContext());
-        box.setOrientation(HORIZONTAL);
-        box.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label = text("", 13, TEXT);
+        box.setOrientation(VERTICAL);
+        box.setPadding(0, dp(6), 0, dp(6));
+        TextView label = text("", 14, TEXT);
         label.setSingleLine(true);
-        box.addView(label, new LayoutParams(dp(170), ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(label);
         SeekBar from = new SeekBar(getContext()), to = new SeekBar(getContext());
         from.setMax(max); to.setMax(max);
         from.setProgress(lo); to.setProgress(hi);
@@ -164,9 +200,18 @@ final class DualStorageView extends LinearLayout {
         };
         from.setOnSeekBarChangeListener(l);
         to.setOnSeekBarChangeListener(l);
-        box.addView(from, new LayoutParams(0, dp(34), 1f));
-        box.addView(to, new LayoutParams(0, dp(34), 1f));
+        box.addView(sliderRow("From", from));
+        box.addView(sliderRow("To", to));
         return box;
+    }
+
+    private View sliderRow(String name, SeekBar bar) {
+        LinearLayout r = new LinearLayout(getContext());
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t = text(name, 13, DIM);
+        r.addView(t, new LayoutParams(dp(44), ViewGroup.LayoutParams.WRAP_CONTENT));
+        r.addView(bar, new LayoutParams(0, dp(40), 1f));
+        return r;
     }
 
     private void renderPath(JSONArray path) {
@@ -201,10 +246,23 @@ final class DualStorageView extends LinearLayout {
             rows.addView(t);
             return;
         }
+        // Two entries a line: the list half as long.
+        LinearLayout line = null;
         for (int i = 0; i < list.length(); i++) {
             JSONObject r = list.optJSONObject(i);
-            if (r != null) rows.addView(row(r));
+            if (r == null) continue;
+            if (line == null || line.getChildCount() == 2) {
+                line = new LinearLayout(getContext());
+                LayoutParams ll = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ll.bottomMargin = dp(4);
+                rows.addView(line, ll);
+            }
+            View cell = row(r);
+            LayoutParams cl = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (line.getChildCount() == 1) cl.leftMargin = dp(4);
+            line.addView(cell, cl);
         }
+        if (line != null && line.getChildCount() == 1) line.addView(new View(getContext()), new LayoutParams(0, 1, 1f));
     }
 
     /** One entry: its box (allow / forbid) and its name; a category's name opens it. */
@@ -220,28 +278,25 @@ final class DualStorageView extends LinearLayout {
         box.setGravity(Gravity.CENTER);
         box.setBackground(rounded(st == 2 ? ON : st == 1 ? PARTIAL : OFF, dp(6)));
         box.setOnClickListener(v -> send("toggle", k, t));
-        LayoutParams bl = new LayoutParams(dp(52), dp(44));
-        bl.setMargins(dp(3), dp(3), dp(8), dp(3));
+        LayoutParams bl = new LayoutParams(dp(42), dp(42));
+        bl.setMargins(dp(3), dp(3), dp(6), dp(3));
         row.addView(box, bl);
 
         TextView label = text(r.optString("l"), 14, "s".equals(t) ? DIM : TEXT);
-        label.setSingleLine(true);
+        label.setMaxLines(2);
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setGravity(Gravity.CENTER_VERTICAL);
-        row.addView(label, new LayoutParams(0, dp(50), 1f));
+        row.addView(label, new LayoutParams(0, dp(48), 1f));
         if (cat) {
             TextView open = text("›", 22, DIM);
             open.setGravity(Gravity.CENTER);
-            row.addView(open, new LayoutParams(dp(40), dp(50)));
+            row.addView(open, new LayoutParams(dp(28), dp(48)));
             View.OnClickListener go = v -> send("open", k, null);
             label.setOnClickListener(go);
             open.setOnClickListener(go);
         } else {
             label.setOnClickListener(v -> send("toggle", k, t));
         }
-        LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(4);
-        row.setLayoutParams(lp);
         return row;
     }
 
