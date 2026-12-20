@@ -232,7 +232,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
             lb[0].setBackground(rounded(classic ? ACTIVE : BUTTON, dp(6)));
             lb[1].setBackground(rounded(classic ? BUTTON : ACTIVE, dp(6)));
             layoutHelp.setText(classic
-                    ? "A select (walls, floors, zones: press to start, press again to place) · B back · X next colonist · Y next tab · Option pause · R3 orders (right click) · LT/RT speed (rotate while placing) · L3 Shift · Select Architect · Start menu · LB/RB zoom"
+                    ? "A select (walls, floors, zones: press to start, press again to place) · B back · X next colonist · Y next tab · Option (Select) pause · R3 orders (right click) · LT/RT speed (rotate while placing) · L3 Shift · Start menu · LB/RB zoom"
                     : "RT left click · LT right click · A Enter · B Esc · X Architect · Y pause · LB/RB zoom");
         };
         for (int i = 0; i < 2; i++) {

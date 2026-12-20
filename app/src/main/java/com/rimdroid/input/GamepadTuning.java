@@ -9,8 +9,8 @@ import android.content.SharedPreferences;
  *
  * Layouts:
  *  - classic:  A = left click (select, place), B = back, X = next colonist, Y = next tab,
- *              Option (Thor) = pause, R3 = right click (orders), L3 = Shift,
- *              LT / RT = speed, rotate while placing (Q / E), Select = Architect (Tab), Start = menu.
+ *              Select (the Thor's Option) = pause, R3 = right click (orders), L3 = Shift,
+ *              LT / RT = speed, rotate while placing (Q / E), Start = menu.
  *  - triggers: the earlier one: RT = left click, LT = right click, A = Enter, B = Escape,
  *              X = Tab, Y = pause.
  */

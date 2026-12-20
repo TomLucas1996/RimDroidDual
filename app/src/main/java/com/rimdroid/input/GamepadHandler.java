@@ -21,9 +21,9 @@ import java.util.EnumSet;
  *   - RB / LB        -> zoom in / out (mouse wheel, pulsed while held)
  *   - classic:  A -> left click (a toggle while dragging walls, floors, zones)   B -> back
  *               X -> the next colonist   R3 -> right click (orders)   Y -> next tab
- *               Option (Thor) / Guide -> pause
+ *               Select (the Thor's Option) / Guide -> pause
  *               LT / RT -> rotate (Q / E) while placing, else game speed down / up
- *               L3 -> Shift   Select -> Tab (Architect)   Start -> menu
+ *               L3 -> Shift   Start -> menu
  *   - triggers: RT -> left click  LT -> right click  A -> Enter  B -> Escape  X -> Tab  Y -> pause
  *               Start/Select -> Escape
  *   - triggers layout: L3 -> Q (rotate)   R3 -> Shift
@@ -107,10 +107,7 @@ public class GamepadHandler {
 
     // ============================= lifecycle =============================
 
-    /**
-     * Pause / resume: the Thor's Option button (its system sends it as a right click of a virtual
-     * mouse) and Guide, in the classic layout.
-     */
+    /** Pause / resume: Select (the Thor's Option button) and Guide, in the classic layout. */
     public void pauseNow() {
         if (actions == null || !actions.pause()) controls.tapCursor(Binding.KEY_SPACE);
     }
@@ -282,7 +279,8 @@ public class GamepadHandler {
             ePause2 = bY;
             if (bGuide && !eGuide) pauseNow();
             eGuide = bGuide;
-            eTab = edgeTap(Binding.KEY_TAB, bSelect, eTab);        // Select -> Architect
+            if (bSelect && !eTab) pauseNow();                      // Select (the Thor's Option) -> pause
+            eTab = bSelect;
             if (bB && !eBack) {
                 if (aLatched) {   // a drag under way: B cancels the placement, nothing is placed
                     controls.tapCursor(Binding.KEY_ESCAPE);
