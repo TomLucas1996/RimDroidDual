@@ -323,6 +323,7 @@ internal static partial class DualBridge
             w.WriteStartObject();
             w.WriteString("t", "state");
             object map = Get(pCurrentMap, null);
+            try { CollectMessages(hideTopWanted && map != null && hideMsgs); } catch (Exception e) { LogOnce("collectmsgs", "messages log: " + e.Message); }
             w.WriteBoolean("inGame", map != null);
             WriteSpeed(w);
             WriteTabs(w);

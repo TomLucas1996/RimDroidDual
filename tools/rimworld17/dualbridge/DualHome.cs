@@ -184,12 +184,13 @@ internal static partial class DualBridge
     // The game's messages (top left, a few seconds each): the newest first.
     static void WriteMessages(Utf8JsonWriter w)
     {
-        Type tMessages = game.GetType("Verse.Messages");
-        List<object> live = List(tMessages?.GetField("liveMessages", All)?.GetValue(null));
+        // The log's newest (DualOverlay.cs): what the game shows top left, about as long as it does.
+        w.WriteNumber("msgN", msgTotal);
         w.WriteStartArray("msgs");
-        for (int i = live.Count - 1; i >= 0 && homeMessages.Count < 6; i--)
+        for (int i = msgLog.Count - 1; i >= 0 && homeMessages.Count < 6; i--)
         {
-            object m = live[i];
+            if ((DateTime.UtcNow - msgTimes[i]).TotalSeconds > 60) break;
+            object m = msgLog[i];
             string text = Mem(m, "text") as string;
             if (string.IsNullOrEmpty(text)) continue;
             w.WriteStartObject();

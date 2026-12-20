@@ -493,6 +493,15 @@ final class DualPanelView extends FrameLayout {
         row.setBackground(bg);
         if ("done".equals(st)) row.setAlpha(0.6f);
         LinearLayout top = new LinearLayout(getContext());
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        if (it.has("ic") && icons != null) {
+            android.widget.ImageView iv = new android.widget.ImageView(getContext());
+            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(30), dp(30));
+            il.rightMargin = dp(8);
+            top.addView(iv, il);
+            icons.bind(iv, it.optInt("ic"), 0);
+        }
         TextView label = text(it.optString("l"), 14, TEXT);
         top.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (it.has("sub")) {

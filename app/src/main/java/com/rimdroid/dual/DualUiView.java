@@ -52,13 +52,19 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private LinearLayout settingsPanel;
 
     /** What the top screen leaves out while this screen shows it (kept for every game). */
+    private static final String MSGS = "DualMessages", WEATHER = "DualWeather", OVERLAYS = "DualOverlays";
+    private static final int UNREAD = 0xFFC9782A;
+    private TextView[] viewButtons;
+    private int seenMsgN = -1, msgN;
+
     private static final String[][] HIDE_OPTIONS = {
             { "bar", "Menu bar and selection pane", "The tabs and commands are down here." },
             { "letters", "Letters", "Shown down here when no tab is open." },
             { "alerts", "Alerts", "Shown down here when no tab is open." },
             { "res", "Resources", "Shown down here when no tab is open. The top uses the grouped list while hidden." },
             { "learn", "Learning helper", "The game's tips in the top right corner." },
-            { "hud", "Time, weather and map info", "Date, time controls, weather, temperature, the cursor info, messages and the colonist bar: the game hides them together. Messages are shown down here." },
+            { "msgs", "Messages", "The lines top left. Down here: ✉ (orange while unread)." },
+            { "hud", "Time, weather and overlay buttons", "The game draws date, time controls, weather, temperature and the overlay buttons as one block, so they hide together, with the cursor info, tooltips, messages and the colonist bar. Down here: ☀ and ▦." },
     };
 
     private android.content.SharedPreferences prefs() {
@@ -457,10 +463,22 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
                 if (speed == 0) command("pause", null, 0);
                 else command("speed", "v", speed);
             });
-            speedRow.addView(b, new LayoutParams(dp(52), dp(44)));
+            speedRow.addView(b, new LayoutParams(dp(48), dp(44)));
             margin(b, 0, 0, dp(4), 0);
         }
         top.addView(speedRow);
+        // Messages (orange while some are unread), weather & date, the map overlays: views of what
+        // the top screen hides.
+        String[][] views = { { MSGS, "✉" }, { WEATHER, "☀" }, { OVERLAYS, "▦" } };
+        viewButtons = new TextView[views.length];
+        for (int i = 0; i < views.length; i++) {
+            final String id = views[i][0];
+            TextView b = button(views[i][1], 18);
+            b.setOnClickListener(v -> setPanelMode(id.equals(panelMode) ? null : id));
+            top.addView(b, new LayoutParams(dp(44), dp(44)));
+            margin(b, i == 0 ? dp(6) : dp(4), 0, 0, 0);
+            viewButtons[i] = b;
+        }
         selLabel = text("", 16, TEXT);
         selLabel.setTypeface(Typeface.DEFAULT_BOLD);
         selLabel.setMaxLines(2);
@@ -760,6 +778,17 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         // Nothing selected and no window: the colony's letters, alerts and resources.
         JSONObject home = s != null ? s.optJSONObject("home") : null;
         if (home != null) canSave = home.optBoolean("canSave", true);
+        if (home != null && home.has("msgN")) {
+            msgN = home.optInt("msgN");
+            if (seenMsgN < 0 || seenMsgN > msgN || MSGS.equals(panelMode)) seenMsgN = msgN;   // a new game: from here
+        }
+        String[] viewIds = { MSGS, WEATHER, OVERLAYS };
+        for (int i = 0; i < viewButtons.length; i++) {
+            boolean open = viewIds[i].equals(panelMode);
+            boolean unread = i == 0 && msgN > seenMsgN;
+            viewButtons[i].setBackground(rounded(open ? ACTIVE : unread ? UNREAD : BUTTON, dp(6)));
+            viewButtons[i].setVisibility(inGame ? VISIBLE : INVISIBLE);
+        }
         boolean showHome = inGame && !showArch && !showPanel && count == 0 && home != null;
         if (showHome) homeView.render(home);
         homeView.setVisibility(showHome ? VISIBLE : GONE);

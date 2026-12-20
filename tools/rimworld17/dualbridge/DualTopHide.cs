@@ -31,9 +31,10 @@ internal static partial class DualBridge
         hideRes = On("res");
         hideLearn = On("learn");
         hideHud = On("hud");
+        hideMsgs = On("msgs");
         if (h.TryGetProperty("zoomMin", out JsonElement z) && z.ValueKind == JsonValueKind.Number) zoomMin = (float)z.GetDouble();
         Log(4, "top screen hides: bar=" + hideBar + " letters=" + hideLetters + " alerts=" + hideAlerts + " resources=" + hideRes
-               + " learning=" + hideLearn + " hud=" + hideHud);
+               + " learning=" + hideLearn + " hud=" + hideHud + " messages=" + hideMsgs);
     }
 
     // ---- closest zoom: the camera config's sizeRange.min (the game: 11, Steam Deck 7.2) lowered while

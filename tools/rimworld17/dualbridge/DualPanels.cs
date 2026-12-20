@@ -33,6 +33,9 @@ internal static partial class DualBridge
             case "Quests": return "quests";
             case "Factions": return "factions";
             case "History": return "history";
+            case "DualMessages": return "msgs";
+            case "DualWeather": return "weather";
+            case "DualOverlays": return "overlays";
         }
         return null;
     }
@@ -75,6 +78,9 @@ internal static partial class DualBridge
                     case "quests": WriteQuests(pw); break;
                     case "factions": WriteFactions(pw); break;
                     case "history": WriteHistory(pw); break;
+                    case "msgs": WriteMessagesPanel(pw); break;
+                    case "weather": WriteWeatherPanel(pw, map); break;
+                    case "overlays": WriteOverlaysPanel(pw); break;
                 }
                 pw.WriteEndObject();
             }
@@ -849,6 +855,7 @@ internal static partial class DualBridge
         string panel = Str(c, "p"), col = Str(c, "col"), row = Str(c, "row");
         object map = Get(pCurrentMap, null);
         if (map == null || col == null) return;
+        if (OverlayPanelCell(panel, row)) return;
         if (col == "prioMode")
         {
             object ps = Get(tFind?.GetProperty("PlaySettings", All), null);
