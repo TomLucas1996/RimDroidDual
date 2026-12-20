@@ -19,6 +19,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
@@ -742,6 +743,12 @@ internal static partial class DualBridge
         foreach (object c in categoryDefs) if (c != null && BoolProp(c, "Visible", true)) cats.Add(c);
         FieldInfo fOrder = cats.Count > 0 ? cats[0].GetType().GetField("order", All) : null;
         if (fOrder != null) cats.Sort((a, b) => Convert.ToInt32(fOrder.GetValue(a)).CompareTo(Convert.ToInt32(fOrder.GetValue(b))));
+        // The most used first; the rest (DLC, mods) after them in the game's order.
+        cats = cats.Select((c, i) => (c, i)).OrderBy(t =>
+        {
+            int k = Array.IndexOf(ArchFirst, DefName(t.c));
+            return k >= 0 ? k : ArchFirst.Length + t.i;
+        }).Select(t => t.c).ToList();
         object current = null;
         foreach (object c in cats) if (DefName(c) == archCat) current = c;
         if (current == null && cats.Count > 0) { current = cats[0]; archCat = DefName(current); }
@@ -992,6 +999,9 @@ internal static partial class DualBridge
         }
         catch { }
     }
+
+    static readonly string[] ArchFirst =
+        { "Orders", "Zone", "Structure", "Floors", "Furniture", "Production", "Power", "Temperature", "Security", "Joy", "Misc", "Ship" };
 
     static void WriteMenu(Utf8JsonWriter w)
     {

@@ -232,7 +232,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
             lb[0].setBackground(rounded(classic ? ACTIVE : BUTTON, dp(6)));
             lb[1].setBackground(rounded(classic ? BUTTON : ACTIVE, dp(6)));
             layoutHelp.setText(classic
-                    ? "A select (walls, floors, zones: press to start, press again to place) · B back · X next colonist · R3 orders (right click) · Y pause · LT/RT speed (rotate while placing) · L3 Shift · Select Architect · Start menu · LB/RB zoom"
+                    ? "A select (walls, floors, zones: press to start, press again to place) · B back · X next colonist · Y next tab · Option pause · R3 orders (right click) · LT/RT speed (rotate while placing) · L3 Shift · Select Architect · Start menu · LB/RB zoom"
                     : "RT left click · LT right click · A Enter · B Esc · X Architect · Y pause · LB/RB zoom");
         };
         for (int i = 0; i < 2; i++) {
@@ -341,6 +341,40 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         DualUiView v = current;
         if (v == null || !v.isShown()) return false;
         v.command("speedStep", "d", d);
+        return true;
+    }
+
+    /** Y: the next tab shown on this screen (Architect, Work, ...); after the last, none (home). */
+    public static boolean controllerNextTab() {
+        DualUiView v = current;
+        if (v == null || !v.isShown()) return false;
+        JSONObject s = v.client.lastState();
+        JSONArray list = s != null ? s.optJSONArray("tabs") : null;
+        if (list == null) return false;
+        java.util.List<String> ids = new java.util.ArrayList<>();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject t = list.optJSONObject(i);
+            if (t == null || t.optBoolean("disabled")) continue;
+            String id = t.optString("id");
+            if (ARCHITECT.equals(id) || v.panelTabs.contains(id)) ids.add(id);
+        }
+        if (ids.isEmpty()) return false;
+        v.settingsPanel.setVisibility(GONE);
+        v.gameMenu.setVisibility(GONE);
+        String cur = v.archMode ? ARCHITECT : v.panelMode;
+        int at = cur != null ? ids.indexOf(cur) : -1;
+        String next = at + 1 < ids.size() ? ids.get(at + 1) : null;
+        if (ARCHITECT.equals(next)) v.setArchMode(true);
+        else if (next != null) v.setPanelMode(next);
+        else { if (v.archMode) v.setArchMode(false); if (v.panelMode != null) v.setPanelMode(null); }
+        return true;
+    }
+
+    /** Pause / resume, from the controller. */
+    public static boolean controllerPause() {
+        DualUiView v = current;
+        if (v == null || !v.isShown()) return false;
+        v.client.sendCommand(DualUiClient.obj("c", "pause"));
         return true;
     }
 

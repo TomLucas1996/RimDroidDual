@@ -288,6 +288,8 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
                     @Override public boolean ordersTarget() { return com.rimdroid.dual.DualUiView.controllerOrdersTarget(); }
                     @Override public boolean speedStep(int d) { return com.rimdroid.dual.DualUiView.controllerSpeed(d); }
                     @Override public boolean nextColonist() { return com.rimdroid.dual.DualUiView.controllerNextColonist(); }
+                    @Override public boolean nextTab() { return com.rimdroid.dual.DualUiView.controllerNextTab(); }
+                    @Override public boolean pause() { return com.rimdroid.dual.DualUiView.controllerPause(); }
                 });
                 dualUi.start();
             }
@@ -862,6 +864,8 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
          * pinch). Only 1.6 had this; on 1.7 a mouse did nothing (Mali tester, 2026-10-16).
          * Returns false for anything that is not a mouse.
          */
+        private boolean optionDown;
+
         boolean onMouse(android.view.MotionEvent e) {
             if (!e.isFromSource(android.view.InputDevice.SOURCE_MOUSE)
                     || e.getToolType(0) != android.view.MotionEvent.TOOL_TYPE_MOUSE) return false;
@@ -883,6 +887,17 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
             }
             // Buttons from the state, not the action: press and release events differ by device.
             int now = e.getButtonState();
+            // The Thor's Option button: its system sends a right click of a virtual mouse. In the
+            // classic controller layout it pauses (orders are on R3).
+            android.view.InputDevice dev = e.getDevice();
+            if (dev != null && dev.getName() != null && dev.getName().contains("Virtual Mouse")
+                    && gamepad != null && com.rimdroid.input.GamepadTuning.classic) {
+                boolean right = (now & android.view.MotionEvent.BUTTON_SECONDARY) != 0;
+                if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP) right = false;
+                if (right && !optionDown) gamepad.pauseNow();
+                optionDown = right;
+                now &= ~android.view.MotionEvent.BUTTON_SECONDARY;
+            }
             if (e.getActionMasked() == android.view.MotionEvent.ACTION_UP
                     || e.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) now = 0;
             mouseButton(now, android.view.MotionEvent.BUTTON_PRIMARY, 0, x, y);

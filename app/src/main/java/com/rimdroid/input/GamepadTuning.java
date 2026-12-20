@@ -8,8 +8,9 @@ import android.content.SharedPreferences;
  * Read by {@link GamepadHandler} every frame; changed from the second screen's settings.
  *
  * Layouts:
- *  - classic:  A = left click (select, place), B = back, X = right click (orders), Y = pause,
- *              LT / RT = rotate left / right (Q / E), Select = Architect (Tab), Start = menu.
+ *  - classic:  A = left click (select, place), B = back, X = next colonist, Y = next tab,
+ *              Option (Thor) = pause, R3 = right click (orders), L3 = Shift,
+ *              LT / RT = speed, rotate while placing (Q / E), Select = Architect (Tab), Start = menu.
  *  - triggers: the earlier one: RT = left click, LT = right click, A = Enter, B = Escape,
  *              X = Tab, Y = pause.
  */
@@ -18,7 +19,7 @@ public final class GamepadTuning {
     public static final String LAYOUT = "layout", SENSITIVITY = "sensitivity", ACCEL = "accel", DEADZONE = "deadzone";
     public static final String CLASSIC = "classic", TRIGGERS = "triggers";
 
-    static volatile boolean classic = true;
+    public static volatile boolean classic = true;
     static volatile float sensitivity = 1f;   // cursor speed multiplier
     static volatile float accel = 0.3f;       // 0..1: how much a held stick speeds the cursor up
     static volatile float deadzone = 0.15f;

@@ -20,7 +20,8 @@ import java.util.EnumSet;
  *   - Left stick     -> camera pan (held W/A/S/D)
  *   - RB / LB        -> zoom in / out (mouse wheel, pulsed while held)
  *   - classic:  A -> left click (a toggle while dragging walls, floors, zones)   B -> back
- *               X -> the next colonist   R3 -> right click (orders)   Y -> pause
+ *               X -> the next colonist   R3 -> right click (orders)   Y -> next tab
+ *               Option (Thor) / Guide -> pause
  *               LT / RT -> rotate (Q / E) while placing, else game speed down / up
  *               L3 -> Shift   Select -> Tab (Architect)   Start -> menu
  *   - triggers: RT -> left click  LT -> right click  A -> Enter  B -> Escape  X -> Tab  Y -> pause
@@ -84,7 +85,12 @@ public class GamepadHandler {
         default boolean speedStep(int d) { return false; }
         /** Select the next colonist; false if not handled. */
         default boolean nextColonist() { return false; }
+        /** Y: the next tab of the second screen. False: tap Space (pause) instead. */
+        default boolean nextTab() { return false; }
+        /** Pause / resume. False: tap Space. */
+        default boolean pause() { return false; }
     }
+    private boolean bGuide, eGuide;
     private boolean aLatched, aEnding, eA, eX, xOrders, eLT, eRT, eR3, r3Orders;
     private Actions actions;
     public void setActions(Actions a) { actions = a; }
@@ -100,6 +106,14 @@ public class GamepadHandler {
     }
 
     // ============================= lifecycle =============================
+
+    /**
+     * Pause / resume: the Thor's Option button (its system sends it as a right click of a virtual
+     * mouse) and Guide, in the classic layout.
+     */
+    public void pauseNow() {
+        if (actions == null || !actions.pause()) controls.tapCursor(Binding.KEY_SPACE);
+    }
 
     /** Start the per-frame analog loop. Call from Activity.onResume (UI thread). */
     public void start() {
@@ -120,6 +134,7 @@ public class GamepadHandler {
         dUp = dDown = dLeft = dRight = false;
         ePause = eSpeed1 = eSpeed2 = eSpeed3 = false;
         ePause2 = eBack = eMenu = eTab = false;
+        bGuide = eGuide = false;
         aLatched = aEnding = eA = eX = xOrders = eLT = eRT = eR3 = r3Orders = false;
         accelT = 0;
     }
@@ -156,6 +171,7 @@ public class GamepadHandler {
             case GamepadMapping.L_START:  bStart = down;  return true;   // -> Escape
             case GamepadMapping.L_L3:     bL3 = down;     return true;   // -> Q (rotate)
             case GamepadMapping.L_R3:     bR3 = down;     return true;   // -> Shift
+            case GamepadMapping.L_GUIDE:  bGuide = down;  return true;   // -> pause (classic)
             default:
                 return true;   // swallow other gamepad buttons so they don't trigger focus/back nav
         }
@@ -261,7 +277,11 @@ public class GamepadHandler {
             }
             eLT = ltDown;
             eRT = rtDown;
-            ePause2 = edgeTap(Binding.KEY_SPACE, bY, ePause2);     // Y -> pause / resume
+            // Y -> the next tab on the second screen (without it: pause); Option / Guide -> pause
+            if (bY && !ePause2 && (actions == null || !actions.nextTab())) controls.tapCursor(Binding.KEY_SPACE);
+            ePause2 = bY;
+            if (bGuide && !eGuide) pauseNow();
+            eGuide = bGuide;
             eTab = edgeTap(Binding.KEY_TAB, bSelect, eTab);        // Select -> Architect
             if (bB && !eBack) {
                 if (aLatched) {   // a drag under way: B cancels the placement, nothing is placed
