@@ -419,6 +419,7 @@ internal static partial class DualBridge
             for (int i = 0; i < gizmoGroups.Count; i++) WriteGizmo(w, i, gizmoGroups[i]);
         }
         w.WriteEndArray();
+        if (inGame) WriteStore(w, selected);   // a stockpile, a shelf ...: its storage settings
     }
 
     static IList SelectedObjects()
@@ -567,6 +568,7 @@ internal static partial class DualBridge
                 case "archRotate": RotatePlacing(Int(c, "d")); break;
                 case "panel": panelOpen = Str(c, "id"); break;
                 case "cell": PanelCell(c); break;
+                case "store": StoreCommand(c); break;
                 case "letter": LetterCommand(Int(c, "i"), false); break;
                 case "letterDismiss": LetterCommand(Int(c, "i"), true); break;
                 case "alert": AlertCommand(Int(c, "i")); break;

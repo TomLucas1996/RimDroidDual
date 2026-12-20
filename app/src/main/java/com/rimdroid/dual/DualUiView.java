@@ -407,7 +407,8 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private final View gizmoScroll;
     private LinearLayout pawnBox, gizmoRow;
     private FrameLayout infoHost, middle;
-    private boolean pawnMode;
+    private boolean pawnMode, storeMode, rowMode;
+    private DualStorageView storeView;
     private String requestedPanel;
     private final LinearLayout archPanel, archCats, placingBar;
     private final FlowLayout archItems;
@@ -574,6 +575,9 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         pawnBox.addView(strip, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TILE_H + 10)));
         infoHost = new FrameLayout(context);
         pawnBox.addView(infoHost, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        storeView = new DualStorageView(context, client);   // a stockpile, a shelf: what it stores
+        storeView.setVisibility(GONE);
+        infoHost.addView(storeView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         pawnBox.setVisibility(GONE);
         this.middle = middle;
         middle.addView(pawnBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -662,11 +666,18 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         deselect.setVisibility(count > 0 ? VISIBLE : INVISIBLE);
         boolean pawn = sel != null && sel.optBoolean("pawn");
         pawnMode = inGame && pawn && count == 1 && !archMode && panelMode == null;
+        JSONObject store = inGame && count == 1 && sel != null ? s.optJSONObject("store") : null;
+        boolean wasStore = storeMode;
+        storeMode = !pawnMode && store != null && !archMode && panelMode == null;
+        rowMode = pawnMode || storeMode;
+        if (storeMode && !wasStore) storeView.reset();
+        if (storeMode) storeView.render(store);
+        storeView.setVisibility(storeMode ? VISIBLE : GONE);
         infoButton.setVisibility(GONE);   // the info shows with the selection (pawnMode)
         infoButton.setBackground(rounded(INFO.equals(panelMode) ? ACTIVE : BUTTON, dp(6)));
         String info = sel != null ? sel.optString("info", "") : "";
         selInfo.setText(info);
-        selInfo.setVisibility(info.isEmpty() || pawnMode ? GONE : VISIBLE);
+        selInfo.setVisibility(info.isEmpty() || rowMode ? GONE : VISIBLE);
 
         renderGizmos(s != null && inGame ? s.optJSONArray("gizmos") : null);
         renderTabs(s != null && inGame ? s.optJSONArray("tabs") : null);
@@ -689,7 +700,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         if (showPanel && (panel == null || !wantPanel.equals(panel.optString("id")))) { sendPanelId(wantPanel); panel = null; }
         else if (!showPanel && requestedPanel != null) sendPanelId(null);
         placePanel(pawnMode);
-        pawnBox.setVisibility(pawnMode ? VISIBLE : GONE);
+        pawnBox.setVisibility(rowMode ? VISIBLE : GONE);
         if (showPanel) panelView.render(panel);
         panelView.setVisibility(showPanel ? VISIBLE : GONE);
         // Nothing selected and no window: the colony's letters, alerts and resources.
@@ -698,7 +709,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         boolean showHome = inGame && !showArch && !showPanel && count == 0 && home != null;
         if (showHome) homeView.render(home);
         homeView.setVisibility(showHome ? VISIBLE : GONE);
-        gizmoScroll.setVisibility(showArch || showPanel || showHome || pawnMode ? GONE : VISIBLE);
+        gizmoScroll.setVisibility(showArch || showPanel || showHome || rowMode ? GONE : VISIBLE);
     }
 
     private void setPanelMode(String id) {
@@ -836,7 +847,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     }
 
     private void renderGizmos(JSONArray list) {
-        String key = pawnMode + (list != null ? list.toString() : "");   // unchanged commands keep their buttons
+        String key = rowMode + (list != null ? list.toString() : "");   // unchanged commands keep their buttons
         if (key.equals(lastGizmosKey)) return;
         lastGizmosKey = key;
         gizmos.removeAllViews();
@@ -845,7 +856,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         for (int i = 0; i < list.length(); i++) {
             JSONObject g = list.optJSONObject(i);
             if (g == null) continue;
-            if (pawnMode) {
+            if (rowMode) {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(TILE_W), dp(TILE_H));
                 lp.rightMargin = dp(6);
                 gizmoRow.addView(tile(g, "gizmo"), lp);
