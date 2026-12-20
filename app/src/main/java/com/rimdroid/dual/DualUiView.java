@@ -189,9 +189,19 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         TextView note = text("Applies at once.", 12, DIM);
         note.setPadding(0, 0, 0, dp(6));
         left.addView(note);
+        java.util.List<android.widget.Switch> covered = new java.util.ArrayList<>();
+        TextView coveredNote = text("Hidden anyway while \"Time, weather and map info\" is on: the game hides them all together then.", 12, 0xFFE0A060);
+        coveredNote.setPadding(0, 0, 0, dp(6));
+        Runnable showCovered = () -> {
+            boolean hud = prefs().getBoolean("hide_hud", true);
+            for (android.widget.Switch c : covered) { c.setEnabled(!hud); c.setAlpha(hud ? 0.45f : 1f); }
+            coveredNote.setVisibility(hud ? VISIBLE : GONE);
+        };
+        left.addView(coveredNote);
         for (String[] opt : HIDE_OPTIONS) {
             final String key = "hide_" + opt[0];
             android.widget.Switch sw = new android.widget.Switch(context);
+            if (!"hud".equals(opt[0])) covered.add(sw);
             sw.setText(opt[1]);
             sw.setTextColor(TEXT);
             sw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -200,12 +210,15 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
             sw.setOnCheckedChangeListener((b, on) -> {
                 prefs().edit().putBoolean(key, on).apply();
                 client.setHideConfig(hideConfig());
+                showCovered.run();
             });
             left.addView(sw, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             TextView d = text(opt[2], 12, DIM);
             d.setPadding(0, 0, 0, dp(6));
             left.addView(d);
         }
+
+        showCovered.run();
 
         // Controller: layout and the cursor stick (kept for every game).
         android.content.SharedPreferences pad = com.rimdroid.input.GamepadTuning.prefs(context);
