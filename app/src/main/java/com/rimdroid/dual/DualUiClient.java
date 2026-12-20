@@ -53,6 +53,7 @@ public final class DualUiClient {
     private volatile Listener listener;
     private volatile boolean running;
     private volatile boolean hideTop;
+    private volatile JSONObject hideConfig;
     private volatile Socket socket;
     private volatile OutputStream out;
     private volatile JSONObject lastState;
@@ -80,8 +81,18 @@ public final class DualUiClient {
     /** Whether the game hides its own bottom bar and inspect pane (the bottom screen shows them). */
     public void setHideTop(boolean hide) {
         hideTop = hide;
+        sendHide();
+    }
+
+    /** Which parts the top screen leaves out while hidden: {"bar","letters","alerts","res"}: bool. */
+    public void setHideConfig(JSONObject config) {
+        hideConfig = config;
+        sendHide();
+    }
+
+    private void sendHide() {
         JSONObject o = obj("c", "hideTop");
-        try { o.put("v", hide); } catch (JSONException ignored) {}
+        try { o.put("v", hideTop); if (hideConfig != null) o.put("hide", hideConfig); } catch (JSONException ignored) {}
         send(o);
     }
 
@@ -117,6 +128,7 @@ public final class DualUiClient {
                 socket = s;
                 OutputStream os = s.getOutputStream();
                 JSONObject hello = obj("c", "hello").put("token", token()).put("hideTop", hideTop);
+                if (hideConfig != null) hello.put("hide", hideConfig);
                 os.write((hello + "\n").getBytes(StandardCharsets.UTF_8));
                 os.flush();
                 out = os;

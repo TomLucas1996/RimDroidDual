@@ -49,6 +49,67 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private final java.util.Set<String> panelTabs = new java.util.HashSet<>();
     private final DualPanelView panelView;
     private final TextView infoButton;
+    private LinearLayout settingsPanel;
+
+    /** What the top screen leaves out while this screen shows it (kept for every game). */
+    private static final String[][] HIDE_OPTIONS = {
+            { "bar", "Menu bar and selection pane", "The tabs and commands are down here." },
+            { "letters", "Letters", "Shown down here when no tab is open." },
+            { "alerts", "Alerts", "Shown down here when no tab is open." },
+            { "res", "Resources", "Shown down here when no tab is open. The top uses the grouped list while hidden." },
+    };
+
+    private android.content.SharedPreferences prefs() {
+        return getContext().getSharedPreferences("dual_ui", Context.MODE_PRIVATE);
+    }
+
+    private JSONObject hideConfig() {
+        JSONObject o = new JSONObject();
+        android.content.SharedPreferences p = prefs();
+        try { for (String[] opt : HIDE_OPTIONS) o.put(opt[0], p.getBoolean("hide_" + opt[0], true)); } catch (JSONException ignored) {}
+        return o;
+    }
+
+    private LinearLayout buildSettings(Context context) {
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(VERTICAL);
+        panel.setPadding(dp(14), dp(10), dp(14), dp(10));
+        panel.setBackground(rounded(0xF01F232A, dp(8)));
+        panel.setClickable(true);
+        LinearLayout head = new LinearLayout(context);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text("Top screen: hide", 16, TEXT);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        head.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView close = button("Close", 14);
+        close.setPadding(dp(16), 0, dp(16), 0);
+        close.setOnClickListener(v -> panel.setVisibility(GONE));
+        head.addView(close, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+        panel.addView(head);
+        TextView note = text("Applies at once. In Touchpad mode the top screen shows everything again.", 12, DIM);
+        note.setPadding(0, dp(4), 0, dp(8));
+        panel.addView(note);
+        for (String[] opt : HIDE_OPTIONS) {
+            final String key = "hide_" + opt[0];
+            android.widget.Switch sw = new android.widget.Switch(context);
+            sw.setText(opt[1]);
+            sw.setTextColor(TEXT);
+            sw.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            sw.setChecked(prefs().getBoolean(key, true));
+            sw.setMinHeight(dp(48));
+            sw.setOnCheckedChangeListener((b, on) -> {
+                prefs().edit().putBoolean(key, on).apply();
+                client.setHideConfig(hideConfig());
+            });
+            panel.addView(sw, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView d = text(opt[2], 12, DIM);
+            d.setPadding(0, 0, 0, dp(6));
+            panel.addView(d);
+        }
+        panel.setVisibility(GONE);
+        client.setHideConfig(hideConfig());
+        return panel;
+    }
     private final DualPanelView homeView;     // letters, alerts, resources: while nothing else is shown
     private boolean menuIsDialog;
     private TextView menuCloseButton;
@@ -102,6 +163,10 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         deselect.setOnClickListener(v -> command("deselect", null, 0));
         top.addView(deselect, new LayoutParams(dp(44), dp(44)));
         margin(deselect, dp(4), 0, 0, 0);
+        TextView gear = button("⚙", 18);
+        gear.setOnClickListener(v -> settingsPanel.setVisibility(settingsPanel.getVisibility() == VISIBLE ? GONE : VISIBLE));
+        top.addView(gear, new LayoutParams(dp(44), dp(44)));
+        margin(gear, dp(4), 0, 0, 0);
         TextView pad2 = button("Touchpad", 13);
         pad2.setOnClickListener(v -> { if (onTouchpad != null) onTouchpad.run(); });
         top.addView(pad2, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
@@ -233,6 +298,8 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         menuPanel.addView(menuScroll, slp);
         menuPanel.setVisibility(GONE);
         middle.addView(menuPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        settingsPanel = buildSettings(context);
+        middle.addView(settingsPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LayoutParams mlp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         mlp.setMargins(0, dp(4), 0, dp(6));
         addView(middle, mlp);

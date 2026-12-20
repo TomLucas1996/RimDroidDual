@@ -112,10 +112,11 @@ internal static partial class DualBridge
                         ResetIcons();
                     }
                     hideTopWanted = Bool(msg, "hideTop");
+                    ReadHide(msg);
                     Log(4, "client connected (hideTop=" + hideTopWanted + ")");
                     continue;
                 }
-                if (cmd == "hideTop") { hideTopWanted = Bool(msg, "v"); continue; }
+                if (cmd == "hideTop") { ReadHide(msg); hideTopWanted = Bool(msg, "v"); continue; }
                 lock (gate) { if (commands.Count < 64) commands.Enqueue(msg); }
             }
         }
@@ -1037,14 +1038,16 @@ internal static partial class DualBridge
     static void ApplyHideTop()
     {
         bool want = hideTopWanted && Get(pCurrentMap, null) != null;
-        if (fButtonVisible != null && want != hideApplied)
+        ApplyOverlayHiding(want);
+        bool barWant = want && hideBar;
+        if (fButtonVisible != null && barWant != hideApplied)
         {
             foreach (object def in mainButtonDefs)
             {
                 if (def == null) continue;
                 try
                 {
-                    if (want)
+                    if (barWant)
                     {
                         originalVisible[def] = (bool)fButtonVisible.GetValue(def);
                         fButtonVisible.SetValue(def, false);
@@ -1053,11 +1056,11 @@ internal static partial class DualBridge
                 }
                 catch { }
             }
-            if (!want) originalVisible.Clear();
-            hideApplied = want;
-            Log(4, want ? "game bottom bar hidden" : "game bottom bar restored");
+            if (!barWant) originalVisible.Clear();
+            hideApplied = barWant;
+            Log(4, barWant ? "game bottom bar hidden" : "game bottom bar restored");
         }
-        if (want && !inspectHidingBroken && inspectDef != null) CloseInspectPane();
+        if (barWant && !inspectHidingBroken && inspectDef != null) CloseInspectPane();
         PlaceMenu(hideTopWanted);
         PlaceDialog(hideTopWanted);
     }

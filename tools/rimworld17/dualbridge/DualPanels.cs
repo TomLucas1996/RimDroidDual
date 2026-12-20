@@ -673,44 +673,104 @@ internal static partial class DualBridge
         return cur ?? Mem(rm, "currentProj", "CurrentProject");
     }
 
+    // Research as the game's tree: each project at its researchViewX/Y (the game draws 190 x 100 px per
+    // unit, a node 140 x 50), lines to its prerequisites. Descriptions only for the chosen node.
+    static string researchTab, researchSel;
+
+    static bool ResearchVisible(object p, object cur, object difficulty)
+    {
+        if (ReferenceEquals(p, cur) || difficulty == null) return true;
+        object hideWhen = Mem(p, "hideWhen");
+        if (hideWhen == null) return true;
+        try { return !(InvokeOpt(difficulty, difficulty.GetType(), "AllowedBy", hideWhen) is bool b) || b; } catch { return true; }
+    }
+
+    static string ResearchState(object p, object cur)
+    {
+        if (ReferenceEquals(p, cur)) return "cur";
+        if (Mem(p, "IsFinished") is bool f && f) return "done";
+        if (Mem(p, "CanStartNow") is bool c && c) return "avail";
+        return "locked";
+    }
+
     static void WriteResearch(Utf8JsonWriter w)
     {
         w.WriteString("title", "Research");
         object cur = CurrentResearch();
-        var available = new List<object>();
-        var finished = new List<object>();
+        object difficulty = Mem(FindProp("Storyteller"), "difficulty");
+        var visible = new List<object>();
         IList all = DefList("ResearchProjectDef");
-        if (all != null) foreach (object p in all)
+        if (all != null) foreach (object p in all) if (ResearchVisible(p, cur, difficulty)) visible.Add(p);
+
+        IList tabs = DefList("ResearchTabDef");
+        var tabIds = new List<string>();
+        w.WriteStartArray("tabs");
+        if (tabs != null) foreach (object t in tabs)
         {
-            if (Mem(p, "IsFinished") is bool f && f) finished.Add(p);
-            else if (!ReferenceEquals(p, cur) && Mem(p, "CanStartNow") is bool c && c) available.Add(p);
+            string id = DefName(t);
+            bool any = false;
+            foreach (object p in visible) if (ReferenceEquals(Mem(p, "tab"), t)) { any = true; break; }
+            if (!any) continue;
+            tabIds.Add(id);
+            w.WriteStartObject();
+            w.WriteString("id", id);
+            w.WriteString("l", Label(t));
+            w.WriteEndObject();
         }
-        string Sub(object p)
-        {
-            object tab = Mem(p, "tab");
-            object cost = Mem(p, "CostApparent", "baseCost");
-            return (tab != null ? Label(tab) + " · " : "") + (cost != null ? Math.Round(Convert.ToSingle(cost)) + " pts" : "");
-        }
-        w.WriteStartArray("groups");
-        Group(w, "Researching now", false, () =>
-        {
-            if (cur == null) { Item(w, "", "Nothing — choose a project below", null, -1, null, null, false); return; }
-            Item(w, DefName(cur), Label(cur), Sub(cur), Float(Mem(cur, "ProgressPercent")), "cur", Mem(cur, "description") as string, false);
-        });
-        Group(w, "Available", false, () =>
-        {
-            available.Sort((a, b) => string.Compare(Sub(a) + Label(a), Sub(b) + Label(b), StringComparison.OrdinalIgnoreCase));
-            foreach (object p in available)
-            {
-                float prog = Float(Mem(p, "ProgressPercent"));
-                Item(w, DefName(p), Label(p), Sub(p), prog > 0 ? prog : -1, null, Mem(p, "description") as string, true);
-            }
-        });
-        Group(w, "Finished (" + finished.Count + ")", true, () =>
-        {
-            foreach (object p in finished) Item(w, DefName(p), Label(p), Sub(p), -1, "done", Mem(p, "description") as string, false);
-        });
         w.WriteEndArray();
+        if (researchTab == null || !tabIds.Contains(researchTab))
+            researchTab = cur != null && Mem(cur, "tab") is object ct ? DefName(ct) : tabIds.Count > 0 ? tabIds[0] : null;
+        if (researchTab != null) w.WriteString("tab", researchTab);
+        if (cur != null) w.WriteString("cur", DefName(cur));
+
+        object sel = null;
+        w.WriteStartArray("nodes");
+        foreach (object p in visible)
+        {
+            if (DefName(Mem(p, "tab")) != researchTab) continue;
+            string k = DefName(p);
+            if (k == researchSel) sel = p;
+            string st = ResearchState(p, cur);
+            bool hidden = st == "locked" && Mem(p, "IsHidden") is bool h && h;
+            w.WriteStartObject();
+            w.WriteString("k", k);
+            w.WriteString("l", hidden ? "???" : Label(p));
+            w.WriteNumber("x", Math.Round(Float(Mem(p, "ResearchViewX", "researchViewX")), 2));
+            w.WriteNumber("y", Math.Round(Float(Mem(p, "ResearchViewY", "researchViewY")), 2));
+            w.WriteString("st", st);
+            float prog = Float(Mem(p, "ProgressPercent"));
+            if (prog > 0 && st != "done") w.WriteNumber("p", Math.Round(prog, 3));
+            w.WriteStartArray("pre");
+            foreach (object pre in List(Mem(p, "prerequisites"))) w.WriteStringValue(DefName(pre));
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+
+        if (sel != null)
+        {
+            string st = ResearchState(sel, cur);
+            w.WriteStartObject("sel");
+            w.WriteString("k", DefName(sel));
+            w.WriteString("l", Label(sel));
+            w.WriteString("st", st);
+            object cost = Mem(sel, "CostApparent", "Cost", "baseCost");
+            if (cost != null) w.WriteNumber("cost", Math.Round(Convert.ToSingle(cost)));
+            w.WriteNumber("p", Math.Round(Float(Mem(sel, "ProgressPercent")), 3));
+            string desc = Mem(sel, "description") as string;
+            if (!string.IsNullOrEmpty(desc)) w.WriteString("d", StripTags(desc));
+            if (st == "locked")
+            {
+                var why = new List<string>();
+                foreach (object pre in List(Mem(sel, "prerequisites")))
+                    if (!(Mem(pre, "IsFinished") is bool f && f)) why.Add("needs " + Label(pre));
+                object bench = Mem(sel, "requiredResearchBuilding");
+                if (bench != null && Mem(sel, "PlayerHasAnyAppropriateResearchBench") is bool hb && !hb) why.Add("needs a " + Label(bench));
+                if (Mem(sel, "TechprintRequirementMet") is bool tp && !tp) why.Add("needs techprints (" + Mem(sel, "TechprintsApplied") + "/" + Mem(sel, "TechprintCount") + ")");
+                if (why.Count > 0) w.WriteString("why", string.Join(", ", why));
+            }
+            w.WriteEndObject();
+        }
     }
 
     static void WriteQuests(Utf8JsonWriter w)
@@ -798,6 +858,8 @@ internal static partial class DualBridge
             foreach (object p in Colonists(map)) Invoke(Mem(p, "workSettings"), "Notify_UseWorkPrioritiesChanged");
             return;
         }
+        if (col == "tab" && PanelFor(panel ?? "") == "research") { researchTab = row; researchSel = null; return; }
+        if (col == "sel" && PanelFor(panel ?? "") == "research") { researchSel = row; return; }
         if (col == "pick")
         {
             if (PanelFor(panel ?? "") == "research" && row != null)

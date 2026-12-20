@@ -97,7 +97,8 @@ final class DualPanelView extends FrameLayout {
         content.removeAllViews();
         if (panel == null) { content.addView(status("Loading…")); return; }
         if (panel.optBoolean("error")) { content.addView(status("This window is not available on this game version.")); return; }
-        if (panel.has("sections") || "Info".equals(id)) renderInfo(panel);
+        if (panel.has("nodes")) renderResearch(panel);
+        else if (panel.has("sections") || "Info".equals(id)) renderInfo(panel);
         else if (panel.has("groups")) renderList(panel);
         else if (panel.has("res") || panel.has("letters") || panel.has("alerts")) renderHome(panel);
         else renderTable(panel);
@@ -355,6 +356,89 @@ final class DualPanelView extends FrameLayout {
             if (hour >= 0) c.put("h", hour);
         } catch (JSONException ignored) {}
         client.sendCommand(c);
+    }
+
+    // ------------------------------------------------------------------ research tree
+
+    private ResearchGraphView graph;
+    private String researchSel;
+
+    private void cell(String col, String row) {
+        JSONObject c = DualUiClient.obj("c", "cell");
+        try { c.put("p", panelId).put("row", row).put("col", col); } catch (JSONException ignored) {}
+        client.sendCommand(c);
+    }
+
+    private void renderResearch(JSONObject p) {
+        LinearLayout head = new LinearLayout(getContext());
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = text("Research", 16, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(0, 0, dp(10), 0);
+        head.addView(title);
+        String tab = p.optString("tab", null);
+        JSONArray tabs = p.optJSONArray("tabs");
+        if (tabs != null && tabs.length() > 1) for (int i = 0; i < tabs.length(); i++) {
+            JSONObject t = tabs.optJSONObject(i);
+            if (t == null) continue;
+            final String id = t.optString("id");
+            TextView b = button(t.optString("l"), 13);
+            b.setPadding(dp(12), 0, dp(12), 0);
+            b.setBackground(rounded(id.equals(tab) ? ACTIVE : BUTTON, dp(6)));
+            b.setOnClickListener(v -> { researchSel = null; cell("tab", id); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+            lp.rightMargin = dp(6);
+            head.addView(b, lp);
+        }
+        TextView hint = text("Drag to scroll · tap a project", 12, DIM);
+        hint.setGravity(Gravity.END);
+        head.addView(hint, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        content.addView(head);
+
+        if (graph == null) {
+            graph = new ResearchGraphView(getContext());
+            graph.setOnNode(k -> { researchSel = k; cell("sel", k); });
+        }
+        if (graph.getParent() != null) ((ViewGroup) graph.getParent()).removeView(graph);
+        JSONObject sel = p.optJSONObject("sel");
+        graph.setData(tab, p.optJSONArray("nodes"), sel != null ? sel.optString("k") : researchSel);
+        content.addView(graph, marginTop(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f), 6));
+
+        if (sel == null) return;
+        LinearLayout info = new LinearLayout(getContext());
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.setPadding(dp(10), dp(8), dp(10), dp(8));
+        info.setBackground(rounded(PANEL, dp(6)));
+        LinearLayout row = new LinearLayout(getContext());
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        TextView name = text(sel.optString("l"), 15, TEXT);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        String st = sel.optString("st");
+        float prog = (float) sel.optDouble("p", 0);
+        String stLabel = "done".equals(st) ? "Finished" : "cur".equals(st) ? "Researching · " + Math.round(prog * 100) + "%"
+                : "avail".equals(st) ? (prog > 0 ? Math.round(prog * 100) + "% done" : "Available") : "Locked";
+        TextView state = text(stLabel + (sel.has("cost") ? "  ·  " + sel.optInt("cost") + " pts" : ""), 13, DIM);
+        state.setPadding(dp(8), 0, dp(8), 0);
+        row.addView(state);
+        if ("avail".equals(st)) {
+            final String k = sel.optString("k");
+            TextView go = button("Research", 14);
+            go.setPadding(dp(16), 0, dp(16), 0);
+            go.setBackground(rounded(ON, dp(6)));
+            go.setOnClickListener(v -> cell("pick", k));
+            row.addView(go, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
+        }
+        info.addView(row);
+        if (sel.has("why")) info.addView(text(sel.optString("why"), 12, 0xFFE0A060));
+        if (sel.has("d")) {
+            ScrollView ds = new ScrollView(getContext());
+            TextView d = text(sel.optString("d"), 12, DIM);
+            d.setPadding(0, dp(4), 0, 0);
+            ds.addView(d);
+            info.addView(ds, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
+        }
+        content.addView(info, marginTop(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 6));
     }
 
     // ------------------------------------------------------------------ lists (research, quests ...)
