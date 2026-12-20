@@ -184,7 +184,7 @@ internal static partial class DualBridge
                 w.WriteNumberValue(Convert.ToInt32(Mem(q, "max") ?? 6));
                 w.WriteEndArray();
                 w.WriteStartArray("qn");
-                MethodInfo qLabel = game.GetType("RimWorld.QualityUtility")?.GetMethod("GetLabelShort", All);
+                MethodInfo qLabel = game.GetType("RimWorld.QualityUtility")?.GetMethod("GetLabel", All);
                 foreach (object v in Enum.GetValues(tQualityCategory))
                 {
                     string l = null;

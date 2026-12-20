@@ -566,6 +566,7 @@ internal static partial class DualBridge
                 case "archPick": PickDesignator(Int(c, "i"), Int(c, "v")); break;
                 case "archCancel": Call(Get(pDesignatorManager, null), "Deselect"); break;
                 case "archRotate": RotatePlacing(Int(c, "d")); break;
+                case "drawStyle": DrawStyleStep(Int(c, "d")); break;
                 case "panel": panelOpen = Str(c, "id"); break;
                 case "cell": PanelCell(c); break;
                 case "store": StoreCommand(c); break;
@@ -803,8 +804,32 @@ internal static partial class DualBridge
             else if (Mem(des, "DraggableDimensions") is int drag && drag > 0) w.WriteNumber("drag", drag);
         }
         catch { }
+        // The draw style (rectangle, line, ...) chosen for a dragged designator, when there is a choice.
+        try
+        {
+            IList styles = Mem(Mem(des, "DrawStyleCategory"), "styles") as IList;
+            object style = Mem(Get(pDesignatorManager, null), "SelectedStyle");
+            if (styles != null && styles.Count > 1 && style != null)
+            {
+                w.WriteStartObject("style");
+                w.WriteString("l", Label(style));
+                w.WriteNumber("i", styles.IndexOf(style));
+                w.WriteNumber("n", styles.Count);
+                int sic = IconId(Mem(style, "uiIcon"));
+                if (sic >= 0) w.WriteNumber("ic", sic);
+                w.WriteEndObject();
+            }
+        }
+        catch (Exception e) { LogOnce("drawStyle", "draw style: " + e.Message); }
         WriteIcon(w, des);
         w.WriteEndObject();
+    }
+
+    // LT / RT, or the second screen's arrows: the next or previous draw style, as the game's popup.
+    static void DrawStyleStep(int d)
+    {
+        object dm = Get(pDesignatorManager, null);
+        if (dm != null) Call(dm, d < 0 ? "PreviousDrawStyle" : "AdvanceDrawStyle");
     }
 
     static FieldInfo PlacingRotField(object des)

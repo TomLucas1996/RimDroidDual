@@ -412,6 +412,10 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private DualStorageView storeView;
     private String requestedPanel;
     private final LinearLayout archPanel, archCats, placingBar;
+    private LinearLayout styleBox;
+    private android.widget.ImageView styleIcon;
+    private TextView styleLabel;
+    private int lastStyleIc = -1;
     private final FlowLayout archItems;
     private final TextView placingLabel;
     private final android.widget.ImageView placingIcon;
@@ -507,6 +511,27 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         margin(rr, dp(4), 0, 0, 0);
         rotLeft = rl;
         rotRight = rr;
+        // A dragged designator's draw style (rectangle, line ...): LT / RT on the controller.
+        styleBox = new LinearLayout(context);
+        styleBox.setGravity(Gravity.CENTER_VERTICAL);
+        TextView sl = button("LT ◀", 13);
+        sl.setOnClickListener(v -> command("drawStyle", "d", -1));
+        styleBox.addView(sl, new LayoutParams(dp(56), dp(44)));
+        styleIcon = new android.widget.ImageView(context);
+        styleIcon.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        styleBox.addView(styleIcon, new LayoutParams(dp(36), dp(36)));
+        margin(styleIcon, dp(6), 0, dp(2), 0);
+        styleLabel = text("", 13, TEXT);
+        styleLabel.setSingleLine(true);
+        styleLabel.setEllipsize(TextUtils.TruncateAt.END);
+        styleBox.addView(styleLabel, new LayoutParams(dp(110), ViewGroup.LayoutParams.WRAP_CONTENT));
+        margin(styleLabel, dp(4), 0, dp(4), 0);
+        TextView sr = button("▶ RT", 13);
+        sr.setOnClickListener(v -> command("drawStyle", "d", 1));
+        styleBox.addView(sr, new LayoutParams(dp(56), dp(44)));
+        styleBox.setVisibility(GONE);
+        placingBar.addView(styleBox, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        margin(styleBox, dp(4), 0, 0, 0);
         TextView cancel = button("Cancel", 14);
         cancel.setPadding(dp(14), 0, dp(14), 0);
         cancel.setOnClickListener(v -> command("archCancel", null, 0));
@@ -778,6 +803,18 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         int rot = p.optBoolean("rot") ? VISIBLE : GONE;
         rotLeft.setVisibility(rot);
         rotRight.setVisibility(rot);
+        JSONObject style = p.optJSONObject("style");
+        styleBox.setVisibility(style != null ? VISIBLE : GONE);
+        if (style != null) {
+            styleLabel.setText(style.optString("l"));
+            int sic = style.optInt("ic", -1);
+            styleIcon.setVisibility(sic >= 0 && !noIcon.contains(sic) ? VISIBLE : GONE);
+            if (sic >= 0 && !noIcon.contains(sic) && sic != lastStyleIc) {
+                styleIcon.setImageDrawable(null);
+                bindIcon(styleIcon, null, sic, 0);
+                lastStyleIc = sic;
+            }
+        }
     }
 
     private void renderArch(JSONObject arch) {
