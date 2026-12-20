@@ -19,8 +19,10 @@ import java.util.EnumSet;
  *   - Right stick    -> move the cursor (analog, per-frame; speed, acceleration and deadzone tunable)
  *   - Left stick     -> camera pan (held W/A/S/D)
  *   - RB / LB        -> zoom in / out (mouse wheel, pulsed while held)
- *   - classic:  A -> left click   B -> back   X -> right click   Y -> pause
- *               LT / RT -> rotate (Q / E)     Select -> Tab (Architect)   Start -> menu
+ *   - classic:  A -> left click (a toggle while dragging walls, floors, zones)   B -> back
+ *               X -> right click with a colonist selected, else the next colonist   Y -> pause
+ *               LT / RT -> rotate (Q / E) while placing, else game speed down / up
+ *               Select -> Tab (Architect)   Start -> menu
  *   - triggers: RT -> left click  LT -> right click  A -> Enter  B -> Escape  X -> Tab  Y -> pause
  *               Start/Select -> Escape
  *   - L3 -> Q (rotate)   R3 -> Shift
@@ -67,8 +69,23 @@ public class GamepadHandler {
     private boolean ePause2, eBack, eMenu, eTab;
     private float accelT;   // seconds the cursor stick has been pushed far
 
-    /** The second screen's UI: whether it took "back" / "menu" (else they are Escape). */
-    public interface Actions { boolean back(); boolean menu(); }
+    /** The second screen's UI: whether it took "back" / "menu" (else they are Escape), and what the
+     *  game is doing, for the buttons whose meaning depends on it. */
+    public interface Actions {
+        boolean back();
+        boolean menu();
+        /** A designator is being placed (LT/RT rotate then, else they change the speed). */
+        default boolean placing() { return false; }
+        /** The designator being placed is dragged (walls, floors, zones): A starts and ends the drag. */
+        default boolean dragPlacing() { return false; }
+        /** Something that takes orders is selected (X is a right click then, else the next colonist). */
+        default boolean ordersTarget() { return true; }
+        /** One game speed step; false if not handled. */
+        default boolean speedStep(int d) { return false; }
+        /** Select the next colonist; false if not handled. */
+        default boolean nextColonist() { return false; }
+    }
+    private boolean aLatched, eA, eX, xOrders, eLT, eRT;
     private Actions actions;
     public void setActions(Actions a) { actions = a; }
 
@@ -103,6 +120,7 @@ public class GamepadHandler {
         dUp = dDown = dLeft = dRight = false;
         ePause = eSpeed1 = eSpeed2 = eSpeed3 = false;
         ePause2 = eBack = eMenu = eTab = false;
+        aLatched = eA = eX = xOrders = eLT = eRT = false;
         accelT = 0;
     }
 
@@ -213,13 +231,41 @@ public class GamepadHandler {
 
         boolean ltDown = lt > TRIG_THRESH || bL2, rtDown = rt > TRIG_THRESH || bR2;
         if (GamepadTuning.classic) {
-            setHeld(Binding.MOUSE_LEFT, bA);                       // A -> select / place
-            setHeld(Binding.MOUSE_RIGHT, bX);                      // X -> orders
-            setHeld(Binding.KEY_Q, ltDown || bL3);                 // LT -> rotate left
-            setHeld(Binding.KEY_E, rtDown);                        // RT -> rotate right
+            boolean placing = actions != null && actions.placing();
+            // A -> select / place. Placing walls, floors or zones: one press starts the drag, the next
+            // ends it (no holding A while steering the cursor).
+            if (aLatched && !placing) { aLatched = false; setHeld(Binding.MOUSE_LEFT, false); }
+            if (bA && !eA) {
+                if (aLatched) { aLatched = false; setHeld(Binding.MOUSE_LEFT, false); }
+                else if (actions != null && actions.dragPlacing()) { aLatched = true; setHeld(Binding.MOUSE_LEFT, true); }
+            }
+            eA = bA;
+            if (!aLatched) setHeld(Binding.MOUSE_LEFT, bA);
+            // X -> orders (right click) for a selected colonist, else the next colonist
+            if (bX && !eX) {
+                xOrders = actions == null || actions.ordersTarget();
+                if (!xOrders) actions.nextColonist();
+            }
+            eX = bX;
+            setHeld(Binding.MOUSE_RIGHT, bX && xOrders);
+            // LT / RT -> rotate while placing, else game speed down / up
+            setHeld(Binding.KEY_Q, (placing && ltDown) || bL3);
+            setHeld(Binding.KEY_E, placing && rtDown);
+            if (!placing && actions != null) {
+                if (ltDown && !eLT) actions.speedStep(-1);
+                if (rtDown && !eRT) actions.speedStep(1);
+            }
+            eLT = ltDown;
+            eRT = rtDown;
             ePause2 = edgeTap(Binding.KEY_SPACE, bY, ePause2);     // Y -> pause / resume
             eTab = edgeTap(Binding.KEY_TAB, bSelect, eTab);        // Select -> Architect
-            if (bB && !eBack && (actions == null || !actions.back())) controls.tapCursor(Binding.KEY_ESCAPE);
+            if (bB && !eBack) {
+                if (aLatched) {   // a drag under way: B cancels the placement, nothing is placed
+                    controls.tapCursor(Binding.KEY_ESCAPE);
+                    aLatched = false;
+                    setHeld(Binding.MOUSE_LEFT, false);
+                } else if (actions == null || !actions.back()) controls.tapCursor(Binding.KEY_ESCAPE);
+            }
             eBack = bB;
             if (bStart && !eMenu && (actions == null || !actions.menu())) controls.tapCursor(Binding.KEY_ESCAPE);
             eMenu = bStart;

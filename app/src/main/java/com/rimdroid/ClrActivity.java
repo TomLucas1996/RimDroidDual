@@ -283,6 +283,11 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
                 gamepad.setActions(new com.rimdroid.input.GamepadHandler.Actions() {
                     @Override public boolean back() { return com.rimdroid.dual.DualUiView.controllerBack(); }
                     @Override public boolean menu() { return com.rimdroid.dual.DualUiView.controllerMenu(); }
+                    @Override public boolean placing() { return com.rimdroid.dual.DualUiView.controllerPlacing(); }
+                    @Override public boolean dragPlacing() { return com.rimdroid.dual.DualUiView.controllerDragPlacing(); }
+                    @Override public boolean ordersTarget() { return com.rimdroid.dual.DualUiView.controllerOrdersTarget(); }
+                    @Override public boolean speedStep(int d) { return com.rimdroid.dual.DualUiView.controllerSpeed(d); }
+                    @Override public boolean nextColonist() { return com.rimdroid.dual.DualUiView.controllerNextColonist(); }
                 });
                 dualUi.start();
             }

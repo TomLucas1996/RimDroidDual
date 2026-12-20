@@ -554,6 +554,8 @@ internal static partial class DualBridge
                 case "tab": OpenTab(Str(c, "id")); break;
                 case "speed": SetSpeed(Int(c, "v")); break;
                 case "pause": Call(Get(pTickManager, null), "TogglePaused"); break;
+                case "speedStep": SpeedStep(Int(c, "d")); break;
+                case "nextColonist": NextColonist(Int(c, "d")); break;
                 case "gizmo": ClickGizmo(Int(c, "i"), Int(c, "v")); break;
                 case "deselect": Call(Get(pSelector, null), "ClearSelection"); break;
                 case "menuPick": PickMenuOption(Int(c, "id"), Int(c, "i")); break;
@@ -594,6 +596,54 @@ internal static partial class DualBridge
             }
             return;
         }
+    }
+
+    // A controller's trigger: one step slower (down to paused) or faster (paused -> normal, up to 3).
+    static void SpeedStep(int d)
+    {
+        object tm = Get(pTickManager, null);
+        PropertyInfo p = tm?.GetType().GetProperty("CurTimeSpeed", All);
+        if (p == null || !p.CanWrite) return;
+        int cur = Convert.ToInt32(p.GetValue(tm));
+        bool paused = tm.GetType().GetProperty("Paused", All)?.GetValue(tm) is bool b && b;
+        if (paused && cur > 0) cur = 0;
+        int next = Math.Max(0, Math.Min(3, cur + (d > 0 ? 1 : -1)));
+        p.SetValue(tm, Enum.ToObject(p.PropertyType, next));
+    }
+
+    // The next (d > 0) or previous free colonist after the selected one: selected, the camera on them.
+    static void NextColonist(int d)
+    {
+        object map = Get(pCurrentMap, null);
+        object selector = Get(pSelector, null);
+        if (map == null || selector == null) return;
+        List<object> colonists = new List<object>();
+        object bar = Get(tFind?.GetProperty("ColonistBar", All), null);
+        try { foreach (object pawn in List(InvokeOpt(bar, bar?.GetType() ?? typeof(object), "GetColonistsInOrder"))) if (ReferenceEquals(Mem(pawn, "Map"), map)) colonists.Add(pawn); } catch { }
+        if (colonists.Count == 0) colonists = List(Mem(Mem(map, "mapPawns"), "FreeColonistsSpawned", "FreeColonists"));
+        if (colonists.Count == 0) return;
+        object single = Mem(selector, "SingleSelectedThing");
+        int at = single != null ? colonists.FindIndex(x => ReferenceEquals(x, single)) : -1;
+        int step = d < 0 ? -1 : 1;
+        object pick = colonists[((at < 0 ? (step > 0 ? -1 : 0) : at) + step + colonists.Count) % colonists.Count];
+        Call(selector, "ClearSelection");
+        InvokeOpt(selector, selector.GetType(), "Select", pick);
+        JumpTo(pick);
+    }
+
+    // CameraJumper.TryJump(GlobalTargetInfo): a thing goes in through GlobalTargetInfo(Thing).
+    static void JumpTo(object thing)
+    {
+        Type jumper = game.GetType("RimWorld.CameraJumper");
+        Type gti = game.GetType("RimWorld.Planet.GlobalTargetInfo");
+        if (jumper == null || gti == null || thing == null) return;
+        object target = null;
+        foreach (ConstructorInfo ctor in gti.GetConstructors())
+        {
+            ParameterInfo[] ps = ctor.GetParameters();
+            if (ps.Length == 1 && ps[0].ParameterType.IsInstanceOfType(thing)) { target = ctor.Invoke(new[] { thing }); break; }
+        }
+        if (target != null) InvokeOpt(null, jumper, "TryJump", target);
     }
 
     static void SetSpeed(int speed)
@@ -736,6 +786,7 @@ internal static partial class DualBridge
         w.WriteStartObject("placing");
         w.WriteString("label", Label(des));
         if (PlacingRotField(des) != null) w.WriteBoolean("rot", true);
+        try { if (Mem(des, "DraggableDimensions") is int drag && drag > 0) w.WriteNumber("drag", drag); } catch { }
         WriteIcon(w, des);
         w.WriteEndObject();
     }

@@ -232,7 +232,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
             lb[0].setBackground(rounded(classic ? ACTIVE : BUTTON, dp(6)));
             lb[1].setBackground(rounded(classic ? BUTTON : ACTIVE, dp(6)));
             layoutHelp.setText(classic
-                    ? "A select · B back · X orders (right click) · Y pause · LT/RT rotate · Select Architect · Start menu · LB/RB zoom"
+                    ? "A select (walls, floors, zones: press to start, press again to place) · B back · X orders for a selected colonist, else next colonist · Y pause · LT/RT speed (rotate while placing) · Select Architect · Start menu · LB/RB zoom"
                     : "RT left click · LT right click · A Enter · B Esc · X Architect · Y pause · LB/RB zoom");
         };
         for (int i = 0; i < 2; i++) {
@@ -311,6 +311,44 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         JSONObject sel = s != null ? s.optJSONObject("sel") : null;
         boolean somethingToCancel = (s != null && s.optJSONObject("placing") != null) || (sel != null && sel.optInt("count") > 0);
         return !somethingToCancel;   // the game's Escape cancels a placement or clears the selection
+    }
+
+    private static JSONObject currentState() {
+        DualUiView v = current;
+        return v != null && v.isShown() ? v.client.lastState() : null;
+    }
+
+    public static boolean controllerPlacing() {
+        JSONObject s = currentState();
+        return s != null && s.optJSONObject("placing") != null;
+    }
+
+    public static boolean controllerDragPlacing() {
+        JSONObject s = currentState();
+        JSONObject p = s != null ? s.optJSONObject("placing") : null;
+        return p != null && p.optInt("drag") > 0;
+    }
+
+    /** A colonist (or several selected things, a drafted group) can take orders. */
+    public static boolean controllerOrdersTarget() {
+        JSONObject s = currentState();
+        if (s == null) return true;
+        JSONObject sel = s.optJSONObject("sel");
+        return sel != null && (sel.optBoolean("pawn") || sel.optInt("count") > 1);
+    }
+
+    public static boolean controllerSpeed(int d) {
+        DualUiView v = current;
+        if (v == null || !v.isShown()) return false;
+        v.command("speedStep", "d", d);
+        return true;
+    }
+
+    public static boolean controllerNextColonist() {
+        DualUiView v = current;
+        if (v == null || !v.isShown()) return false;
+        v.command("nextColonist", "d", 1);
+        return true;
     }
 
     /** Start: the game menu down here. */
