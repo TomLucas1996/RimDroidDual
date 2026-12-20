@@ -42,6 +42,13 @@ final class DualPanelView extends FrameLayout {
     private boolean painting;
     private int brush = 1;                // schedule: the assignment painted (index into the palette)
     private String infoSection;
+    private final java.util.Map<String, Boolean> folds = new java.util.HashMap<>();
+    private final java.util.Set<String> expanded = new java.util.HashSet<>();
+
+    /** Puts icon {@code id} of the game (DualUiView's icon cache) into a view. */
+    interface IconBinder { void bind(android.widget.ImageView view, int id, int tint); }
+    private IconBinder icons;
+    void setIconBinder(IconBinder b) { icons = b; }
 
     DualPanelView(Context c, DualUiClient client) {
         super(c);
@@ -91,6 +98,8 @@ final class DualPanelView extends FrameLayout {
         if (panel == null) { content.addView(status("Loading…")); return; }
         if (panel.optBoolean("error")) { content.addView(status("This window is not available on this game version.")); return; }
         if (panel.has("sections") || "Info".equals(id)) renderInfo(panel);
+        else if (panel.has("groups")) renderList(panel);
+        else if (panel.has("res") || panel.has("letters") || panel.has("alerts")) renderHome(panel);
         else renderTable(panel);
     }
 
@@ -196,9 +205,11 @@ final class DualPanelView extends FrameLayout {
             case "choice": return choiceCell(cell, rowId, col, lists, rowName);
             case "bool": {
                 final boolean on = cell.optBoolean("v");
-                TextView b = button(on ? "✓" : "✗", 16);
+                final boolean disabled = cell.optBoolean("d");
+                TextView b = button(on ? "✓" : disabled ? "—" : "✗", 16);
                 b.setBackground(rounded(on ? ON : OFF, dp(6)));
-                b.setOnClickListener(v -> send(rowId, col, on ? 0 : 1, -1));
+                if (disabled) b.setAlpha(0.4f);
+                b.setOnClickListener(v -> { if (disabled) toast("Not possible for this one"); else send(rowId, col, on ? 0 : 1, -1); });
                 return b;
             }
             default: return text(cell.optString("v"), 12, TEXT);
@@ -343,6 +354,204 @@ final class DualPanelView extends FrameLayout {
             c.put("p", panelId).put("row", rowId).put("col", col).put("v", value);
             if (hour >= 0) c.put("h", hour);
         } catch (JSONException ignored) {}
+        client.sendCommand(c);
+    }
+
+    // ------------------------------------------------------------------ lists (research, quests ...)
+
+    private static String groupKey(String h) {
+        int p = h.indexOf(" (");
+        return p < 0 ? h : h.substring(0, p);
+    }
+
+    private void renderList(JSONObject p) {
+        TextView title = text(p.optString("title"), 16, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        content.addView(title);
+        if (p.has("note")) content.addView(text(p.optString("note"), 12, DIM));
+        ScrollView sc = new ScrollView(getContext());
+        LinearLayout list = new LinearLayout(getContext());
+        list.setOrientation(LinearLayout.VERTICAL);
+        sc.addView(list);
+        content.addView(sc, marginTop(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f), 6));
+        JSONArray groups = p.optJSONArray("groups");
+        if (groups == null) return;
+        for (int g = 0; g < groups.length(); g++) {
+            JSONObject group = groups.optJSONObject(g);
+            if (group == null) continue;
+            final String key = groupKey(group.optString("h"));
+            Boolean f = folds.get(key);
+            final boolean folded = f != null ? f : group.optBoolean("fold");
+            TextView head = text((folded ? "▸ " : "▾ ") + group.optString("h"), 14, TEXT);
+            head.setTypeface(Typeface.DEFAULT_BOLD);
+            head.setPadding(dp(4), dp(10), dp(4), dp(6));
+            head.setOnClickListener(v -> { folds.put(key, !folded); lastKey = null; render(pendingOrLast()); });
+            list.addView(head);
+            if (folded) continue;
+            JSONArray items = group.optJSONArray("items");
+            if (items != null) for (int i = 0; i < items.length(); i++) {
+                JSONObject it = items.optJSONObject(i);
+                if (it != null) list.addView(listItem(it), marginTop(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 4));
+            }
+        }
+    }
+
+    private View listItem(JSONObject it) {
+        final String k = it.optString("k"), desc = it.optString("desc", "");
+        final boolean act = it.optBoolean("act");
+        String st = it.optString("st", "");
+        LinearLayout row = new LinearLayout(getContext());
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable bg = rounded(act ? BUTTON : 0xFF262A31, dp(6));
+        if ("cur".equals(st)) bg.setStroke(dp(2), ACTIVE);
+        if ("bad".equals(st)) bg.setStroke(dp(2), 0xFFB04A3A);
+        row.setBackground(bg);
+        if ("done".equals(st)) row.setAlpha(0.6f);
+        LinearLayout top = new LinearLayout(getContext());
+        TextView label = text(it.optString("l"), 14, TEXT);
+        top.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (it.has("sub")) {
+            TextView sub = text(it.optString("sub"), 12, DIM);
+            sub.setGravity(Gravity.END);
+            top.addView(sub, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        row.addView(top);
+        if (it.has("bar")) row.addView(bar((float) it.optDouble("bar")), marginTop(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6)), 4));
+        if (expanded.contains(k) && !desc.isEmpty()) {
+            TextView d = text(desc, 12, DIM);
+            d.setPadding(0, dp(6), 0, 0);
+            row.addView(d);
+        }
+        row.setOnClickListener(v -> {
+            if (act) {
+                JSONObject c = DualUiClient.obj("c", "cell");
+                try { c.put("p", panelId).put("row", k).put("col", "pick"); } catch (JSONException ignored) {}
+                client.sendCommand(c);
+            } else if (!desc.isEmpty()) {
+                if (!expanded.remove(k)) expanded.add(k);
+                lastKey = null;
+                render(pendingOrLast());
+            }
+        });
+        row.setOnLongClickListener(v -> {
+            if (!desc.isEmpty()) { if (!expanded.remove(k)) expanded.add(k); lastKey = null; render(pendingOrLast()); }
+            return true;
+        });
+        return row;
+    }
+
+    private View bar(float f) {
+        LinearLayout bar = new LinearLayout(getContext());
+        bar.setBackground(rounded(0xFF15171B, dp(3)));
+        View fill = new View(getContext());
+        fill.setBackground(rounded(f < 0.25f ? 0xFFB04A3A : f < 0.5f ? 0xFFB0903A : 0xFF3A9A5A, dp(3)));
+        bar.addView(fill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, Math.max(0.001f, f)));
+        bar.addView(new View(getContext()), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, Math.max(0.001f, 1f - f)));
+        return bar;
+    }
+
+    // ------------------------------------------------------------------ home: readouts, letters, alerts, resources
+
+    private void renderHome(JSONObject h) {
+        StringBuilder line = new StringBuilder();
+        for (String k : new String[] { "date", "season", "weather", "temp" }) {
+            String v = h.optString(k, "");
+            if (v.isEmpty()) continue;
+            if (line.length() > 0) line.append("  ·  ");
+            line.append(v);
+        }
+        TextView readout = text(line.toString(), 14, TEXT);
+        readout.setTypeface(Typeface.DEFAULT_BOLD);
+        content.addView(readout);
+
+        LinearLayout cols = new LinearLayout(getContext());
+        content.addView(cols, marginTop(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f), 6));
+        ScrollView leftScroll = new ScrollView(getContext());
+        LinearLayout left = new LinearLayout(getContext());
+        left.setOrientation(LinearLayout.VERTICAL);
+        leftScroll.addView(left);
+        cols.addView(leftScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.25f));
+        ScrollView rightScroll = new ScrollView(getContext());
+        LinearLayout right = new LinearLayout(getContext());
+        right.setOrientation(LinearLayout.VERTICAL);
+        rightScroll.addView(right);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        rlp.leftMargin = dp(8);
+        cols.addView(rightScroll, rlp);
+
+        JSONArray letters = h.optJSONArray("letters");
+        left.addView(heading("Letters" + (letters != null && letters.length() > 0 ? " (" + letters.length() + ")" : "")));
+        if (letters == null || letters.length() == 0) left.addView(text("No letters.", 12, DIM));
+        else for (int i = 0; i < letters.length(); i++) {
+            JSONObject l = letters.optJSONObject(i);
+            if (l == null) continue;
+            final int index = l.optInt("i");
+            TextView b = button(l.optString("l"), 13);
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            b.setPadding(dp(10), dp(8), dp(8), dp(8));
+            GradientDrawable d = rounded(BUTTON, dp(6));
+            if (l.has("c")) d.setStroke(dp(3), l.optInt("c") | 0xFF000000);
+            b.setBackground(d);
+            b.setOnClickListener(v -> home("letter", index));
+            b.setOnLongClickListener(v -> { home("letterDismiss", index); toast("Letter dismissed"); return true; });
+            left.addView(b, marginTop(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 4));
+        }
+
+        JSONArray alerts = h.optJSONArray("alerts");
+        left.addView(heading("Alerts" + (alerts != null && alerts.length() > 0 ? " (" + alerts.length() + ")" : "")));
+        if (alerts == null || alerts.length() == 0) left.addView(text("All quiet.", 12, DIM));
+        else for (int i = 0; i < alerts.length(); i++) {
+            JSONObject a = alerts.optJSONObject(i);
+            if (a == null) continue;
+            final int index = a.optInt("i");
+            final String x = a.optString("x", "");
+            String p = a.optString("p", "");
+            int color = "Critical".equals(p) ? 0xFFB04A3A : "High".equals(p) ? 0xFFB0903A : BUTTON;
+            TextView b = button(a.optString("l"), 13);
+            b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            b.setPadding(dp(10), dp(8), dp(8), dp(8));
+            b.setBackground(rounded(color == BUTTON ? BUTTON : blend(BUTTON, color, 0.6f), dp(6)));
+            b.setOnClickListener(v -> home("alert", index));
+            b.setOnLongClickListener(v -> { if (!x.isEmpty()) toast(x); return true; });
+            left.addView(b, marginTop(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 4));
+        }
+
+        JSONArray res = h.optJSONArray("res");
+        right.addView(heading("Resources"));
+        if (res == null || res.length() == 0) right.addView(text("Nothing stored yet.", 12, DIM));
+        else for (int i = 0; i < res.length(); i++) {
+            JSONObject r = res.optJSONObject(i);
+            if (r == null) continue;
+            LinearLayout row = new LinearLayout(getContext());
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            android.widget.ImageView iv = new android.widget.ImageView(getContext());
+            iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+            row.addView(iv, new LinearLayout.LayoutParams(dp(26), dp(26)));
+            int ic = r.optInt("ic", -1);
+            if (ic >= 0 && icons != null) icons.bind(iv, ic, 0); else iv.setVisibility(INVISIBLE);
+            TextView n = text(String.valueOf(r.optInt("n")), 13, TEXT);
+            n.setTypeface(Typeface.DEFAULT_BOLD);
+            n.setPadding(dp(6), 0, dp(6), 0);
+            row.addView(n, new LinearLayout.LayoutParams(dp(58), ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView l = text(r.optString("l"), 13, DIM);
+            l.setSingleLine(true);
+            l.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            right.addView(row, marginTop(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30)), 2));
+        }
+    }
+
+    private TextView heading(String s) {
+        TextView t = text(s, 14, TEXT);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(dp(2), dp(8), 0, dp(2));
+        return t;
+    }
+
+    private void home(String cmd, int index) {
+        JSONObject c = DualUiClient.obj("c", cmd);
+        try { c.put("i", index); } catch (JSONException ignored) {}
         client.sendCommand(c);
     }
 

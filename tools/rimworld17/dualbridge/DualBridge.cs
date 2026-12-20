@@ -207,6 +207,8 @@ internal static partial class DualBridge
                 lastSent = state;
                 sentGroups = groups;
                 sentArchItems = archItems;
+                sentLetters = homeLetters;
+                sentAlerts = homeAlerts;
                 sentVersion++;
                 Send("{\"v\":" + sentVersion + "," + state.Substring(1));
             }
@@ -326,6 +328,8 @@ internal static partial class DualBridge
             WriteArchitect(w, map != null);
             WritePanelTabs(w);
             WritePanel(w, map);
+            WriteHome(w, map);
+            WriteDialog(w);
             w.WriteEndObject();
         }
         groups = gizmoGroups;
@@ -558,6 +562,11 @@ internal static partial class DualBridge
                 case "archRotate": RotatePlacing(Int(c, "d")); break;
                 case "panel": panelOpen = Str(c, "id"); break;
                 case "cell": PanelCell(c); break;
+                case "letter": LetterCommand(Int(c, "i"), false); break;
+                case "letterDismiss": LetterCommand(Int(c, "i"), true); break;
+                case "alert": AlertCommand(Int(c, "i")); break;
+                case "dialogPick": DialogPick(Int(c, "id"), Int(c, "i")); break;
+                case "dialogTop": DialogToTop(Int(c, "id")); break;
                 case "icon": QueueIcon(Int(c, "id")); break;
             }
         }
@@ -1050,6 +1059,7 @@ internal static partial class DualBridge
         }
         if (want && !inspectHidingBroken && inspectDef != null) CloseInspectPane();
         PlaceMenu(hideTopWanted);
+        PlaceDialog(hideTopWanted);
     }
 
     static void CloseInspectPane()

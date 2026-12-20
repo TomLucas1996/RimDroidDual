@@ -28,6 +28,11 @@ internal static partial class DualBridge
             case "Schedule": case "Restrict": return "schedule";
             case "Assign": return "assign";
             case "Animals": return "animals";
+            case "Wildlife": return "wildlife";
+            case "Research": return "research";
+            case "Quests": return "quests";
+            case "Factions": return "factions";
+            case "History": return "history";
         }
         return null;
     }
@@ -65,6 +70,11 @@ internal static partial class DualBridge
                     case "schedule": WriteSchedule(pw, map); break;
                     case "assign": WriteAssign(pw, map); break;
                     case "animals": WriteAnimals(pw, map); break;
+                    case "wildlife": WriteWildlife(pw, map); break;
+                    case "research": WriteResearch(pw); break;
+                    case "quests": WriteQuests(pw); break;
+                    case "factions": WriteFactions(pw); break;
+                    case "history": WriteHistory(pw); break;
                 }
                 pw.WriteEndObject();
             }
@@ -557,6 +567,221 @@ internal static partial class DualBridge
         w.WriteEndArray();
     }
 
+    // ---- Wildlife: hunt and tame -----------------------------------------------------------------------
+
+    static object Designator(string typeName)
+    {
+        Type t = FindType(typeName);
+        try { return t != null ? Activator.CreateInstance(t) : null; } catch { return null; }
+    }
+
+    static object DesignationDef(string name)
+    {
+        Type t = FindType("DesignationDefOf");
+        return t?.GetField(name, All)?.GetValue(null);
+    }
+
+    static object DesignationOn(object map, object thing, object def)
+    {
+        object dm = Mem(map, "designationManager");
+        return dm != null && def != null ? InvokeOpt(dm, dm.GetType(), "DesignationOn", thing, def) : null;
+    }
+
+    static bool Accepts(object designator, object thing)
+    {
+        object report = designator != null ? InvokeOpt(designator, designator.GetType(), "CanDesignateThing", thing) : null;
+        return Mem(report, "Accepted", "accepted") is bool ok && ok;
+    }
+
+    static void DesignationCell(Utf8JsonWriter w, object map, object pawn, object def, object designator)
+    {
+        bool on = DesignationOn(map, pawn, def) != null;
+        w.WriteStartObject();
+        w.WriteString("t", "bool");
+        w.WriteBoolean("v", on);
+        if (!on && !Accepts(designator, pawn)) w.WriteBoolean("d", true);
+        w.WriteEndObject();
+    }
+
+    static void WriteWildlife(Utf8JsonWriter w, object map)
+    {
+        object hunt = DesignationDef("Hunt"), tame = DesignationDef("Tame");
+        object dHunt = Designator("Designator_Hunt"), dTame = Designator("Designator_Tame");
+        w.WriteString("title", "Wildlife");
+        WriteCols(w, new List<KeyValuePair<string, string>> {
+            new KeyValuePair<string, string>("hunt", "Hunt"),
+            new KeyValuePair<string, string>("tame", "Tame") });
+        w.WriteStartArray("rows");
+        foreach (object p in List(Mem(Mem(map, "mapPawns"), "AllPawnsSpawned")))
+        {
+            if (!(Mem(Mem(p, "RaceProps"), "Animal") is bool a) || !a || Mem(p, "Faction") != null) continue;
+            RowHead(w, p);
+            DesignationCell(w, map, p, hunt, dHunt);
+            DesignationCell(w, map, p, tame, dTame);
+            RowEnd(w);
+        }
+        w.WriteEndArray();
+    }
+
+    static void ToggleDesignation(object map, object pawn, string defName, string designatorType, bool on)
+    {
+        object def = DesignationDef(defName);
+        object existing = DesignationOn(map, pawn, def);
+        object dm = Mem(map, "designationManager");
+        if (!on) { if (existing != null) InvokeOpt(dm, dm.GetType(), "RemoveDesignation", existing); return; }
+        if (existing != null) return;
+        object d = Designator(designatorType);
+        if (Accepts(d, pawn)) InvokeOpt(d, d.GetType(), "DesignateThing", pawn);
+    }
+
+    // ---- lists: research, quests, factions, history -----------------------------------------------------
+    // "groups": [{h, fold?, items: [{k, l, sub?, bar?, st?, desc?, act?}]}]; an item with act is chosen by
+    // a tap ({"c":"cell","col":"pick","row":k}); the others show their description.
+
+    static void Item(Utf8JsonWriter w, string key, string label, string sub, float bar, string state, string desc, bool act)
+    {
+        w.WriteStartObject();
+        w.WriteString("k", key ?? "");
+        w.WriteString("l", StripTags(label ?? ""));
+        if (!string.IsNullOrEmpty(sub)) w.WriteString("sub", StripTags(sub));
+        if (bar >= 0) w.WriteNumber("bar", Math.Round(Math.Clamp(bar, 0f, 1f), 3));
+        if (state != null) w.WriteString("st", state);
+        if (!string.IsNullOrEmpty(desc)) w.WriteString("desc", StripTags(desc.Length > 1500 ? desc.Substring(0, 1500) : desc));
+        if (act) w.WriteBoolean("act", true);
+        w.WriteEndObject();
+    }
+
+    static void Group(Utf8JsonWriter w, string title, bool fold, Action items)
+    {
+        w.WriteStartObject();
+        w.WriteString("h", title);
+        if (fold) w.WriteBoolean("fold", true);
+        w.WriteStartArray("items");
+        try { items(); } catch (Exception e) { LogOnce("group" + title, "list " + title + ": " + (e.InnerException ?? e).Message); }
+        w.WriteEndArray();
+        w.WriteEndObject();
+    }
+
+    static object ResearchManager() => Get(tFind?.GetProperty("ResearchManager", All), null);
+
+    static object CurrentResearch()
+    {
+        object rm = ResearchManager();
+        if (rm == null) return null;
+        object cur = null;
+        try { cur = InvokeOpt(rm, rm.GetType(), "GetProject"); } catch { }
+        return cur ?? Mem(rm, "currentProj", "CurrentProject");
+    }
+
+    static void WriteResearch(Utf8JsonWriter w)
+    {
+        w.WriteString("title", "Research");
+        object cur = CurrentResearch();
+        var available = new List<object>();
+        var finished = new List<object>();
+        IList all = DefList("ResearchProjectDef");
+        if (all != null) foreach (object p in all)
+        {
+            if (Mem(p, "IsFinished") is bool f && f) finished.Add(p);
+            else if (!ReferenceEquals(p, cur) && Mem(p, "CanStartNow") is bool c && c) available.Add(p);
+        }
+        string Sub(object p)
+        {
+            object tab = Mem(p, "tab");
+            object cost = Mem(p, "CostApparent", "baseCost");
+            return (tab != null ? Label(tab) + " · " : "") + (cost != null ? Math.Round(Convert.ToSingle(cost)) + " pts" : "");
+        }
+        w.WriteStartArray("groups");
+        Group(w, "Researching now", false, () =>
+        {
+            if (cur == null) { Item(w, "", "Nothing — choose a project below", null, -1, null, null, false); return; }
+            Item(w, DefName(cur), Label(cur), Sub(cur), Float(Mem(cur, "ProgressPercent")), "cur", Mem(cur, "description") as string, false);
+        });
+        Group(w, "Available", false, () =>
+        {
+            available.Sort((a, b) => string.Compare(Sub(a) + Label(a), Sub(b) + Label(b), StringComparison.OrdinalIgnoreCase));
+            foreach (object p in available)
+            {
+                float prog = Float(Mem(p, "ProgressPercent"));
+                Item(w, DefName(p), Label(p), Sub(p), prog > 0 ? prog : -1, null, Mem(p, "description") as string, true);
+            }
+        });
+        Group(w, "Finished (" + finished.Count + ")", true, () =>
+        {
+            foreach (object p in finished) Item(w, DefName(p), Label(p), Sub(p), -1, "done", Mem(p, "description") as string, false);
+        });
+        w.WriteEndArray();
+    }
+
+    static void WriteQuests(Utf8JsonWriter w)
+    {
+        w.WriteString("title", "Quests");
+        w.WriteString("note", "Accepting a quest still happens on the top screen.");
+        List<object> quests = List(Mem(FindProp("QuestManager"), "QuestsListForReading", "quests"));
+        var open = new List<object>(); var active = new List<object>(); var ended = new List<object>();
+        foreach (object q in quests)
+        {
+            if (Mem(q, "hidden") is bool h && h) continue;
+            string st = Mem(q, "State")?.ToString() ?? "";
+            if (st == "NotYetAccepted") open.Add(q);
+            else if (st == "Ongoing") active.Add(q);
+            else ended.Add(q);
+        }
+        ended.Reverse();
+        void Write(List<object> list, string state, int max)
+        {
+            int n = 0;
+            foreach (object q in list)
+            {
+                if (n++ >= max) break;
+                Item(w, Mem(q, "id")?.ToString(), Mem(q, "name")?.ToString() ?? Label(q), Pretty(Mem(q, "State")?.ToString() ?? ""), -1, state, Mem(q, "description")?.ToString(), false);
+            }
+        }
+        w.WriteStartArray("groups");
+        Group(w, "Available (" + open.Count + ")", false, () => Write(open, null, 100));
+        Group(w, "Active (" + active.Count + ")", false, () => Write(active, "cur", 100));
+        Group(w, "Ended", true, () => Write(ended, "done", 30));
+        w.WriteEndArray();
+    }
+
+    static void WriteFactions(Utf8JsonWriter w)
+    {
+        w.WriteString("title", "Factions");
+        object fm = FindProp("FactionManager");
+        List<object> factions = List(Mem(fm, "AllFactionsVisibleInViewOrder", "AllFactionsVisible", "AllFactionsListForReading"));
+        w.WriteStartArray("groups");
+        Group(w, "Known factions", false, () =>
+        {
+            foreach (object f in factions)
+            {
+                if ((Mem(f, "IsPlayer") is bool pl && pl) || (Mem(f, "Hidden") is bool hid && hid)) continue;
+                object goodwill = Mem(f, "PlayerGoodwill");
+                object rel = Mem(f, "PlayerRelationKind");
+                string sub = (rel != null ? Pretty(rel.ToString()) : "") + (goodwill != null ? " · goodwill " + goodwill : "");
+                string st = rel?.ToString() == "Hostile" ? "bad" : rel?.ToString() == "Ally" ? "cur" : null;
+                Item(w, Mem(f, "loadID")?.ToString(), Mem(f, "Name") as string ?? Label(f), sub, -1, st, Mem(Mem(f, "def"), "description") as string, false);
+            }
+        });
+        w.WriteEndArray();
+    }
+
+    static void WriteHistory(Utf8JsonWriter w)
+    {
+        w.WriteString("title", "History");
+        List<object> items = List(Mem(FindProp("Archive"), "ArchivablesListForReading", "archivables"));
+        w.WriteStartArray("groups");
+        Group(w, "Messages and letters", false, () =>
+        {
+            int n = 0;
+            for (int i = items.Count - 1; i >= 0 && n < 80; i--, n++)
+            {
+                object a = items[i];
+                Item(w, i.ToString(), Mem(a, "ArchivedLabel")?.ToString() ?? Label(a), null, -1, null, Mem(a, "ArchivedTooltip")?.ToString(), false);
+            }
+        });
+        w.WriteEndArray();
+    }
+
     // ---- changes from the app ------------------------------------------------------------------------
 
     static void PanelCell(JsonElement c)
@@ -573,7 +798,23 @@ internal static partial class DualBridge
             foreach (object p in Colonists(map)) Invoke(Mem(p, "workSettings"), "Notify_UseWorkPrioritiesChanged");
             return;
         }
+        if (col == "pick")
+        {
+            if (PanelFor(panel ?? "") == "research" && row != null)
+            {
+                IList all = DefList("ResearchProjectDef");
+                object rm = ResearchManager();
+                if (all != null && rm != null) foreach (object p in all)
+                    if (DefName(p) == row) { InvokeOpt(rm, rm.GetType(), "SetCurrentProject", p); break; }
+            }
+            return;
+        }
         if (row == null || !panelRows.TryGetValue(row, out object pawn)) { Log(4, "panel row " + row + " is stale"); return; }
+        if (col == "hunt" || col == "tame")
+        {
+            ToggleDesignation(map, pawn, col == "hunt" ? "Hunt" : "Tame", col == "hunt" ? "Designator_Hunt" : "Designator_Tame", Int(c, "v") != 0);
+            return;
+        }
         int v = Int(c, "v");
         if (col.StartsWith("w:"))
         {
