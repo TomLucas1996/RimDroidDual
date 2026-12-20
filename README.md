@@ -15,7 +15,7 @@ on the bottom screen and laid out for touch and controller.
 
 ## What the bottom screen shows
 
-- **Top row:** game speed, pause, ⚙ settings, Esc (game menu)
+- **Top row:** game speed, pause, messages (orange while unread), weather & date, map overlays, Options, Esc (game menu)
 - **Tabs:** Architect, Work, Schedule, Assign, Animals, Research, Wildlife, Quests, Factions, History
 - **Architect:** categories with the game's own icons (most used first: Orders, Zones, Structure,
   Floors, Furniture …), designators as tiles, rotate and cancel while placing
@@ -31,7 +31,7 @@ on the bottom screen and laid out for touch and controller.
 
 ## Top screen
 
-Each part of the game's UI on the top screen can be hidden (⚙ on the bottom screen, all hidden by
+Each part of the game's UI on the top screen can be hidden (Options on the bottom screen, all hidden by
 default): menu bar, letters, alerts, resources, learning helper, and time / weather / map info.
 The closest camera zoom can be set there too.
 
@@ -51,7 +51,7 @@ The closest camera zoom can be set there too.
 | Start | Game menu on the bottom screen |
 | Left / right stick | Cursor / camera |
 
-Cursor speed, acceleration and deadzone are set in ⚙. The earlier RimDroid layout (triggers as
+Cursor speed, acceleration and deadzone are set in Options. The earlier RimDroid layout (triggers as
 mouse buttons) can still be chosen there.
 
 ## How it works
