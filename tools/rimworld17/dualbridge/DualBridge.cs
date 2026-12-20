@@ -786,7 +786,14 @@ internal static partial class DualBridge
         w.WriteStartObject("placing");
         w.WriteString("label", Label(des));
         if (PlacingRotField(des) != null) w.WriteBoolean("rot", true);
-        try { if (Mem(des, "DraggableDimensions") is int drag && drag > 0) w.WriteNumber("drag", drag); } catch { }
+        // Dragged (walls, floors, zones): 1.7 gives the designator a draw style (lines, rectangles ...);
+        // older versions had DraggableDimensions.
+        try
+        {
+            if (Mem(des, "DrawStyleCategory") != null) w.WriteNumber("drag", 2);
+            else if (Mem(des, "DraggableDimensions") is int drag && drag > 0) w.WriteNumber("drag", drag);
+        }
+        catch { }
         WriteIcon(w, des);
         w.WriteEndObject();
     }

@@ -232,7 +232,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
             lb[0].setBackground(rounded(classic ? ACTIVE : BUTTON, dp(6)));
             lb[1].setBackground(rounded(classic ? BUTTON : ACTIVE, dp(6)));
             layoutHelp.setText(classic
-                    ? "A select (walls, floors, zones: press to start, press again to place) · B back · X orders for a selected colonist, else next colonist · Y pause · LT/RT speed (rotate while placing) · Select Architect · Start menu · LB/RB zoom"
+                    ? "A select (walls, floors, zones: press to start, press again to place) · B back · X next colonist · R3 orders (right click) · Y pause · LT/RT speed (rotate while placing) · L3 Shift · Select Architect · Start menu · LB/RB zoom"
                     : "RT left click · LT right click · A Enter · B Esc · X Architect · Y pause · LB/RB zoom");
         };
         for (int i = 0; i < 2; i++) {
@@ -344,9 +344,15 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         return true;
     }
 
+    /** X: the next colonist, with whatever is open down here closed, so their view shows. */
     public static boolean controllerNextColonist() {
         DualUiView v = current;
         if (v == null || !v.isShown()) return false;
+        v.settingsPanel.setVisibility(GONE);
+        v.gameMenu.setVisibility(GONE);
+        if (v.menuPanel.getVisibility() == VISIBLE && !v.menuIsDialog) v.command("menuClose", "id", v.menuId);
+        if (v.archMode) v.setArchMode(false);
+        if (v.panelMode != null) v.setPanelMode(null);
         v.command("nextColonist", "d", 1);
         return true;
     }
@@ -365,6 +371,10 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private TextView menuCloseButton;
     private String archCat;
     private final View gizmoScroll;
+    private LinearLayout pawnBox, gizmoRow;
+    private FrameLayout infoHost, middle;
+    private boolean pawnMode;
+    private String requestedPanel;
     private final LinearLayout archPanel, archCats, placingBar;
     private final FlowLayout archItems;
     private final TextView placingLabel;
@@ -519,6 +529,20 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         panelView.setIconBinder((iv, id, tint) -> bindIcon(iv, null, id, tint));
         panelView.setVisibility(GONE);
         middle.addView(panelView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // One colonist selected: their commands in one row, their info (needs, skills, health) below.
+        pawnBox = new LinearLayout(context);
+        pawnBox.setOrientation(VERTICAL);
+        HorizontalScrollView strip = new HorizontalScrollView(context);
+        strip.setHorizontalScrollBarEnabled(false);
+        gizmoRow = new LinearLayout(context);
+        gizmoRow.setPadding(dp(6), dp(6), dp(6), dp(4));
+        strip.addView(gizmoRow);
+        pawnBox.addView(strip, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TILE_H + 10)));
+        infoHost = new FrameLayout(context);
+        pawnBox.addView(infoHost, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        pawnBox.setVisibility(GONE);
+        this.middle = middle;
+        middle.addView(pawnBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // A float menu of the game (stage 2): its options as a list over the commands.
         menuPanel = new LinearLayout(context);
@@ -603,11 +627,12 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         selLabel.setVisibility(count > 0 ? VISIBLE : GONE);
         deselect.setVisibility(count > 0 ? VISIBLE : INVISIBLE);
         boolean pawn = sel != null && sel.optBoolean("pawn");
-        infoButton.setVisibility(inGame && (pawn || INFO.equals(panelMode)) ? VISIBLE : GONE);
+        pawnMode = inGame && pawn && count == 1 && !archMode && panelMode == null;
+        infoButton.setVisibility(GONE);   // the info shows with the selection (pawnMode)
         infoButton.setBackground(rounded(INFO.equals(panelMode) ? ACTIVE : BUTTON, dp(6)));
         String info = sel != null ? sel.optString("info", "") : "";
         selInfo.setText(info);
-        selInfo.setVisibility(info.isEmpty() ? GONE : VISIBLE);
+        selInfo.setVisibility(info.isEmpty() || pawnMode ? GONE : VISIBLE);
 
         renderGizmos(s != null && inGame ? s.optJSONArray("gizmos") : null);
         renderTabs(s != null && inGame ? s.optJSONArray("tabs") : null);
@@ -624,9 +649,13 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         JSONArray tabsNative = s != null ? s.optJSONArray("panels") : null;
         panelTabs.clear();
         if (tabsNative != null) for (int i = 0; i < tabsNative.length(); i++) panelTabs.add(tabsNative.optString(i));
-        boolean showPanel = inGame && panelMode != null;
+        String wantPanel = !inGame ? null : panelMode != null ? panelMode : pawnMode ? INFO : null;
+        boolean showPanel = wantPanel != null;
         JSONObject panel = showPanel ? s.optJSONObject("panel") : null;
-        if (showPanel && (panel == null || !panelMode.equals(panel.optString("id")))) { sendPanel(); panel = null; }
+        if (showPanel && (panel == null || !wantPanel.equals(panel.optString("id")))) { sendPanelId(wantPanel); panel = null; }
+        else if (!showPanel && requestedPanel != null) sendPanelId(null);
+        placePanel(pawnMode);
+        pawnBox.setVisibility(pawnMode ? VISIBLE : GONE);
         if (showPanel) panelView.render(panel);
         panelView.setVisibility(showPanel ? VISIBLE : GONE);
         // Nothing selected and no window: the colony's letters, alerts and resources.
@@ -635,7 +664,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         boolean showHome = inGame && !showArch && !showPanel && count == 0 && home != null;
         if (showHome) homeView.render(home);
         homeView.setVisibility(showHome ? VISIBLE : GONE);
-        gizmoScroll.setVisibility(showArch || showPanel || showHome ? GONE : VISIBLE);
+        gizmoScroll.setVisibility(showArch || showPanel || showHome || pawnMode ? GONE : VISIBLE);
     }
 
     private void setPanelMode(String id) {
@@ -646,10 +675,23 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         render(client.lastState());
     }
 
-    private void sendPanel() {
+    private void sendPanel() { sendPanelId(panelMode); }
+
+    private void sendPanelId(String id) {
+        requestedPanel = id;
         JSONObject c = DualUiClient.obj("c", "panel");
-        try { c.put("id", panelMode != null ? panelMode : JSONObject.NULL); } catch (JSONException ignored) {}
+        try { c.put("id", id != null ? id : JSONObject.NULL); } catch (JSONException ignored) {}
         client.sendCommand(c);
+    }
+
+    /** The panel view: below the command row for a selected colonist, else over the whole middle. */
+    private void placePanel(boolean inPawnBox) {
+        ViewGroup want = inPawnBox ? infoHost : middle;
+        if (panelView.getParent() == want) return;
+        ((ViewGroup) panelView.getParent()).removeView(panelView);
+        if (inPawnBox) infoHost.addView(panelView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        else middle.addView(panelView, middle.indexOfChild(pawnBox), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        panelView.reset();
     }
 
     private void setArchMode(boolean on) {
@@ -760,14 +802,20 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     }
 
     private void renderGizmos(JSONArray list) {
-        String key = list != null ? list.toString() : "";   // unchanged commands keep their buttons
+        String key = pawnMode + (list != null ? list.toString() : "");   // unchanged commands keep their buttons
         if (key.equals(lastGizmosKey)) return;
         lastGizmosKey = key;
         gizmos.removeAllViews();
+        gizmoRow.removeAllViews();
         if (list == null) return;
         for (int i = 0; i < list.length(); i++) {
             JSONObject g = list.optJSONObject(i);
-            if (g != null) gizmos.addView(tile(g, "gizmo"), new ViewGroup.LayoutParams(dp(TILE_W), dp(TILE_H)));
+            if (g == null) continue;
+            if (pawnMode) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(TILE_W), dp(TILE_H));
+                lp.rightMargin = dp(6);
+                gizmoRow.addView(tile(g, "gizmo"), lp);
+            } else gizmos.addView(tile(g, "gizmo"), new ViewGroup.LayoutParams(dp(TILE_W), dp(TILE_H)));
         }
     }
 

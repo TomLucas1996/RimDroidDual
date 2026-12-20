@@ -20,12 +20,12 @@ import java.util.EnumSet;
  *   - Left stick     -> camera pan (held W/A/S/D)
  *   - RB / LB        -> zoom in / out (mouse wheel, pulsed while held)
  *   - classic:  A -> left click (a toggle while dragging walls, floors, zones)   B -> back
- *               X -> right click with a colonist selected, else the next colonist   Y -> pause
+ *               X -> the next colonist   R3 -> right click (orders)   Y -> pause
  *               LT / RT -> rotate (Q / E) while placing, else game speed down / up
- *               Select -> Tab (Architect)   Start -> menu
+ *               L3 -> Shift   Select -> Tab (Architect)   Start -> menu
  *   - triggers: RT -> left click  LT -> right click  A -> Enter  B -> Escape  X -> Tab  Y -> pause
  *               Start/Select -> Escape
- *   - L3 -> Q (rotate)   R3 -> Shift
+ *   - triggers layout: L3 -> Q (rotate)   R3 -> Shift
  *   - D-pad          -> time controls: Left=speed1, Up=speed2, Right=speed3, Down=pause (Space)
  *
  * "Back" and "menu" go first to {@link Actions} when set (the second screen's own UI closes what is
@@ -241,15 +241,13 @@ public class GamepadHandler {
             }
             eA = bA;
             if (!aLatched) setHeld(Binding.MOUSE_LEFT, bA);
-            // X -> orders (right click) for a selected colonist, else the next colonist
-            if (bX && !eX) {
-                xOrders = actions == null || actions.ordersTarget();
-                if (!xOrders) actions.nextColonist();
-            }
+            // X -> the next colonist (without the second screen's UI: a right click);
+            // R3 -> orders (right click)
+            if (bX && !eX) xOrders = actions == null || !actions.nextColonist();
             eX = bX;
-            setHeld(Binding.MOUSE_RIGHT, bX && xOrders);
+            setHeld(Binding.MOUSE_RIGHT, (bX && xOrders) || bR3);
             // LT / RT -> rotate while placing, else game speed down / up
-            setHeld(Binding.KEY_Q, (placing && ltDown) || bL3);
+            setHeld(Binding.KEY_Q, placing && ltDown);
             setHeld(Binding.KEY_E, placing && rtDown);
             if (!placing && actions != null) {
                 if (ltDown && !eLT) actions.speedStep(-1);
@@ -279,7 +277,8 @@ public class GamepadHandler {
             setHeld(Binding.KEY_SPACE, bY);                        // Y -> Pause/resume
             setHeld(Binding.KEY_Q, bL3);                           // L3 -> rotate blueprint
         }
-        setHeld(Binding.KEY_LSHIFT, bR3);                          // R3 -> queue/multi-select modifier
+        // Shift (queue orders, add to a selection): R3, or L3 in the classic layout (R3 is orders there)
+        setHeld(Binding.KEY_LSHIFT, GamepadTuning.classic ? bL3 : bR3);
 
         // bumpers -> pulsed zoom (mouse wheel). SCROLL bindings act once per inject.
         zoomAccum += dt;
