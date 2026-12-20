@@ -67,8 +67,9 @@ internal static partial class DualBridge
             w.WriteString("k", panelMsgs.Count.ToString());
             w.WriteString("l", StripTags(text));
             w.WriteString("sub", Ago(msgTimes[i]));
+            w.WriteBoolean("clip", true);   // two lines; a tap shows all of it
             object look = Mem(m, "lookTargets");
-            if (look != null && Mem(look, "IsValid") is bool v && v) w.WriteBoolean("act", true);
+            if (look != null && Mem(look, "IsValid") is bool v && v) w.WriteBoolean("go", true);
             string def = DefName(Mem(m, "def") ?? "");
             if (def == "ThreatBig" || def == "ThreatSmall" || def == "NegativeEvent" || def == "NegativeHealthEvent" || def == "RejectInput")
                 w.WriteString("st", "bad");
@@ -114,7 +115,7 @@ internal static partial class DualBridge
             string date = genDate != null && ticksAbs != null && longLat != null
                 ? (InvokeOpt(null, genDate, "DateFullStringWithHourAt", ticksAbs, longLat) ?? InvokeOpt(null, genDate, "DateReadoutStringAt", ticksAbs, longLat)) as string
                 : null;
-            Item("date", "Date", date != null ? StripTags(date) : null);
+            Item("date", "Date", date != null ? StripTags(date) : null, DateTip(genDate, ticksAbs, longLat));
             Type localDate = game.GetType("RimWorld.GenLocalDate") ?? game.GetType("Verse.GenLocalDate");
             object season = localDate != null ? InvokeOpt(null, localDate, "Season", map) : null;
             Type seasonUtil = game.GetType("RimWorld.SeasonUtility");
@@ -152,7 +153,9 @@ internal static partial class DualBridge
             {
                 string left = null;
                 try { left = Mem(c, "TicksLeft") is int tl && !(Mem(c, "Permanent") is bool perm && perm) ? Ticks(tl) : null; } catch { }
-                Item("cond" + n++, Label(c), left, (Mem(c, "Description") ?? Mem(Mem(c, "def"), "description")) as string);
+                string tip = null;
+                try { tip = Mem(c, "TooltipString") as string; } catch { }
+                Item("cond" + n++, Label(c), left, tip ?? (Mem(c, "Description") ?? Mem(Mem(c, "def"), "description")) as string);
             }
             if (n == 0) Item("none", "None", null);
         }
@@ -160,6 +163,40 @@ internal static partial class DualBridge
         w.WriteEndArray();
         w.WriteEndObject();
         w.WriteEndArray();
+    }
+
+    /** What the game's date readout shows on hover: time, days passed, the quadrums and their seasons. */
+    static string DateTip(Type genDate, object ticksAbs, object longLat)
+    {
+        if (genDate == null || ticksAbs == null || longLat == null) return null;
+        var sb = new System.Text.StringBuilder();
+        try
+        {
+            float lon = (float)Mem(longLat, "x"), lat = (float)Mem(longLat, "y");
+            object hour = InvokeOpt(null, genDate, "HourInteger", ticksAbs, lon);
+            if (hour != null) sb.AppendLine("Time: " + hour + "h");
+            object days = genDate.GetProperty("DaysPassed", All)?.GetValue(null);
+            if (days != null) sb.AppendLine("Days passed: " + days);
+            Type tQuad = game.GetType("RimWorld.Quadrum");
+            Type qUtil = game.GetType("RimWorld.QuadrumUtility");
+            Type sUtil = game.GetType("RimWorld.SeasonUtility");
+            object cur = InvokeOpt(null, genDate, "Quadrum", ticksAbs, lon);
+            if (tQuad != null && qUtil != null)
+            {
+                sb.AppendLine("Each quadrum lasts 15 days.");
+                if (cur != null) sb.AppendLine("Now: " + InvokeOpt(null, qUtil, "Label", cur));
+                sb.AppendLine();
+                for (int i = 0; i < 4; i++)
+                {
+                    object q = Enum.ToObject(tQuad, i);
+                    object season = InvokeOpt(null, qUtil, "GetSeason", q, lat);
+                    string sl = season != null && sUtil != null ? InvokeOpt(null, sUtil, "LabelCap", season)?.ToString() : null;
+                    sb.AppendLine(InvokeOpt(null, qUtil, "Label", q) + " - " + StripTags(sl ?? season?.ToString() ?? "?"));
+                }
+            }
+        }
+        catch (Exception e) { LogOnce("datetip", "date tip: " + (e.InnerException ?? e).Message); }
+        return sb.ToString().TrimEnd();
     }
 
     static string Ticks(int ticks)
@@ -225,11 +262,11 @@ internal static partial class DualBridge
     }
 
     /** A tap in one of these panels; true if it was one of them. */
-    static bool OverlayPanelCell(string panel, string row)
+    static bool OverlayPanelCell(string panel, string row, string col)
     {
         if (panel == "DualMessages")
         {
-            if (int.TryParse(row, out int i) && i >= 0 && i < panelMsgs.Count)
+            if (int.TryParse(row, out int i) && i >= 0 && i < panelMsgs.Count && col == "go")
             {
                 object target = Mem(Mem(panelMsgs[i], "lookTargets"), "PrimaryTarget");
                 Type jumper = game.GetType("RimWorld.CameraJumper");

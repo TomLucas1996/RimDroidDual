@@ -93,8 +93,43 @@ final class DualPanelView extends FrameLayout {
         lastKey = key;
         String id = panel != null ? panel.optString("id") : null;
         if (id == null || !id.equals(panelId)) chooser.setVisibility(GONE);
+        // Scroll positions survive the rebuild (a tap refreshes the panel), within the same window.
+        java.util.List<int[]> scrolls = new java.util.ArrayList<>();
+        if (id != null && id.equals(panelId)) collectScrolls(content, scrolls);
         panelId = id;
         content.removeAllViews();
+        try { renderBody(panel, id); }
+        finally { if (!scrolls.isEmpty()) restoreScrolls(scrolls); }
+    }
+
+    private static void collectScrolls(View v, java.util.List<int[]> out) {
+        if (v instanceof ScrollView || v instanceof HorizontalScrollView) out.add(new int[] { v.getScrollX(), v.getScrollY() });
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collectScrolls(g.getChildAt(i), out);
+        }
+    }
+
+    private void restoreScrolls(java.util.List<int[]> saved) {
+        java.util.List<View> now = new java.util.ArrayList<>();
+        findScrolls(content, now);
+        for (int i = 0; i < now.size() && i < saved.size(); i++) {
+            final View sv = now.get(i);
+            final int[] xy = saved.get(i);
+            sv.scrollTo(xy[0], xy[1]);
+            sv.post(() -> sv.scrollTo(xy[0], xy[1]));   // again once laid out (before, there is nothing to scroll)
+        }
+    }
+
+    private static void findScrolls(View v, java.util.List<View> out) {
+        if (v instanceof ScrollView || v instanceof HorizontalScrollView) out.add(v);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) findScrolls(g.getChildAt(i), out);
+        }
+    }
+
+    private void renderBody(JSONObject panel, String id) {
         if (panel == null) { content.addView(status("Loading…")); return; }
         if (panel.optBoolean("error")) { content.addView(status("This window is not available on this game version.")); return; }
         if (panel.has("nodes")) renderResearch(panel);
@@ -482,7 +517,7 @@ final class DualPanelView extends FrameLayout {
 
     private View listItem(JSONObject it) {
         final String k = it.optString("k"), desc = it.optString("desc", "");
-        final boolean act = it.optBoolean("act");
+        final boolean act = it.optBoolean("act"), clip = it.optBoolean("clip"), go = it.optBoolean("go");
         String st = it.optString("st", "");
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.VERTICAL);
@@ -503,6 +538,10 @@ final class DualPanelView extends FrameLayout {
             icons.bind(iv, it.optInt("ic"), 0);
         }
         TextView label = text(it.optString("l"), 14, TEXT);
+        if (clip && !expanded.contains(k)) {
+            label.setMaxLines(2);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
         top.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (it.has("sub")) {
             TextView sub = text(it.optString("sub"), 12, DIM);
@@ -516,19 +555,34 @@ final class DualPanelView extends FrameLayout {
             d.setPadding(0, dp(6), 0, 0);
             row.addView(d);
         }
+        if (expanded.contains(k) && go) {
+            TextView b = text("Show on map", 13, TEXT);
+            b.setGravity(Gravity.CENTER);
+            b.setPadding(dp(12), dp(8), dp(12), dp(8));
+            b.setBackground(rounded(ACTIVE, dp(6)));
+            b.setOnClickListener(v -> {
+                JSONObject c = DualUiClient.obj("c", "cell");
+                try { c.put("p", panelId).put("row", k).put("col", "go"); } catch (JSONException ignored) {}
+                client.sendCommand(c);
+            });
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            bl.topMargin = dp(8);
+            row.addView(b, bl);
+        }
+        final boolean opens = !desc.isEmpty() || clip || go;
         row.setOnClickListener(v -> {
             if (act) {
                 JSONObject c = DualUiClient.obj("c", "cell");
                 try { c.put("p", panelId).put("row", k).put("col", "pick"); } catch (JSONException ignored) {}
                 client.sendCommand(c);
-            } else if (!desc.isEmpty()) {
+            } else if (opens) {
                 if (!expanded.remove(k)) expanded.add(k);
                 lastKey = null;
                 render(pendingOrLast());
             }
         });
         row.setOnLongClickListener(v -> {
-            if (!desc.isEmpty()) { if (!expanded.remove(k)) expanded.add(k); lastKey = null; render(pendingOrLast()); }
+            if (opens) { if (!expanded.remove(k)) expanded.add(k); lastKey = null; render(pendingOrLast()); }
             return true;
         });
         return row;

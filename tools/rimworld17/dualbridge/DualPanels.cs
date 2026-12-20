@@ -855,7 +855,7 @@ internal static partial class DualBridge
         string panel = Str(c, "p"), col = Str(c, "col"), row = Str(c, "row");
         object map = Get(pCurrentMap, null);
         if (map == null || col == null) return;
-        if (OverlayPanelCell(panel, row)) return;
+        if (OverlayPanelCell(panel, row, col)) return;
         if (col == "prioMode")
         {
             object ps = Get(tFind?.GetProperty("PlaySettings", All), null);
