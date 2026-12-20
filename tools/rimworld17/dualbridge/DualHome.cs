@@ -16,6 +16,7 @@ internal static partial class DualBridge
 {
     static List<object> homeLetters = new List<object>(), sentLetters = new List<object>();
     static List<object> homeAlerts = new List<object>(), sentAlerts = new List<object>();
+    static List<object> homeMessages = new List<object>(), sentMessages = new List<object>();
 
     // A method by name whose leading parameters take args; the rest get their default values.
     static object InvokeOpt(object target, Type type, string name, params object[] args)
@@ -67,7 +68,10 @@ internal static partial class DualBridge
     {
         homeLetters = new List<object>();
         homeAlerts = new List<object>();
+        homeMessages = new List<object>();
         w.WriteStartObject();
+        try { WriteGameMenuFlags(w); } catch (Exception e) { LogOnce("menuflags", "menu flags: " + (e.InnerException ?? e).Message); }
+        try { WriteMessages(w); } catch (Exception e) { LogOnce("messages", "messages: " + (e.InnerException ?? e).Message); }
         try { WriteReadouts(w, map); } catch (Exception e) { LogOnce("readouts", "readouts: " + (e.InnerException ?? e).Message); }
         try { WriteLetters(w); } catch (Exception e) { LogOnce("letters", "letters: " + (e.InnerException ?? e).Message); }
         try { WriteAlerts(w); } catch (Exception e) { LogOnce("alerts", "alerts: " + (e.InnerException ?? e).Message); }
@@ -175,6 +179,71 @@ internal static partial class DualBridge
             }
         }
         w.WriteEndArray();
+    }
+
+    // The game's messages (top left, a few seconds each): the newest first.
+    static void WriteMessages(Utf8JsonWriter w)
+    {
+        Type tMessages = game.GetType("Verse.Messages");
+        List<object> live = List(tMessages?.GetField("liveMessages", All)?.GetValue(null));
+        w.WriteStartArray("msgs");
+        for (int i = live.Count - 1; i >= 0 && homeMessages.Count < 6; i--)
+        {
+            object m = live[i];
+            string text = Mem(m, "text") as string;
+            if (string.IsNullOrEmpty(text)) continue;
+            w.WriteStartObject();
+            w.WriteNumber("i", homeMessages.Count);
+            w.WriteString("l", StripTags(text));
+            object look = Mem(m, "lookTargets");
+            if (look != null && Mem(look, "IsValid") is bool v && v) w.WriteBoolean("go", true);
+            w.WriteEndObject();
+            homeMessages.Add(m);
+        }
+        w.WriteEndArray();
+    }
+
+    static void MessageCommand(int index)
+    {
+        if (index < 0 || index >= sentMessages.Count) return;
+        object target = Mem(Mem(sentMessages[index], "lookTargets"), "PrimaryTarget");
+        Type jumper = game.GetType("RimWorld.CameraJumper");
+        if (target != null && jumper != null) InvokeOpt(null, jumper, "TryJumpAndSelect", target);
+    }
+
+    // ---- the game menu (Esc), as MainMenuDrawer offers it while playing ------------------------------
+
+    static void WriteGameMenuFlags(Utf8JsonWriter w)
+    {
+        object info = FindProp("GameInfo");
+        bool permadeath = Mem(info, "permadeathMode") is bool p && p;
+        Type loader = game.GetType("Verse.GameDataSaveLoader");
+        bool savingOff = loader?.GetProperty("SavingIsTemporarilyDisabled", All)?.GetValue(null) is bool off && off;
+        w.WriteBoolean("canSave", !permadeath && !savingOff);
+        w.WriteBoolean("permadeath", permadeath);
+    }
+
+    static void GameMenuCommand(string action)
+    {
+        BindMenus();
+        object stack = Get(pWindowStack, null);
+        void Open(string typeName)
+        {
+            Type t = game.GetType(typeName);
+            object win = t != null ? Activator.CreateInstance(t) : null;
+            if (win != null && stack != null) InvokeOpt(stack, stack.GetType(), "Add", win);
+            else Log(5, "menu: " + typeName + " not found");
+        }
+        switch (action)
+        {
+            case "save": Open("RimWorld.Dialog_SaveFileList_Save"); break;
+            case "load": Open("RimWorld.Dialog_SaveFileList_Load"); break;
+            case "options": Open("RimWorld.Dialog_Options"); break;
+            case "mainMenu":
+                InvokeOpt(null, game.GetType("Verse.GenScene"), "GoToMainMenu");
+                break;
+        }
+        Log(4, "menu: " + action);
     }
 
     static void LetterCommand(int index, bool dismiss)

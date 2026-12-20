@@ -564,6 +564,20 @@ final class DualPanelView extends FrameLayout {
         rlp.leftMargin = dp(8);
         cols.addView(rightScroll, rlp);
 
+        JSONArray msgs = h.optJSONArray("msgs");
+        if (msgs != null && msgs.length() > 0) {
+            left.addView(heading("Messages"));
+            for (int i = 0; i < msgs.length(); i++) {
+                JSONObject m = msgs.optJSONObject(i);
+                if (m == null) continue;
+                final int index = m.optInt("i");
+                TextView t = text(m.optString("l"), 13, TEXT);
+                t.setPadding(dp(10), dp(6), dp(8), dp(6));
+                t.setBackground(rounded(0xFF262A31, dp(6)));
+                if (m.optBoolean("go")) t.setOnClickListener(v -> home("msg", index));
+                left.addView(t, marginTop(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT), 4));
+            }
+        }
         JSONArray letters = h.optJSONArray("letters");
         left.addView(heading("Letters" + (letters != null && letters.length() > 0 ? " (" + letters.length() + ")" : "")));
         if (letters == null || letters.length() == 0) left.addView(text("No letters.", 12, DIM));

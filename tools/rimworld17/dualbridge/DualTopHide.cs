@@ -19,7 +19,7 @@ using System.Text.Json;
 
 internal static partial class DualBridge
 {
-    static volatile bool hideBar = true, hideLetters = true, hideAlerts = true, hideRes = true;
+    static volatile bool hideBar = true, hideLetters = true, hideAlerts = true, hideRes = true, hideLearn = true, hideHud = true;
 
     static void ReadHide(JsonElement msg)
     {
@@ -29,7 +29,10 @@ internal static partial class DualBridge
         hideLetters = On("letters");
         hideAlerts = On("alerts");
         hideRes = On("res");
-        Log(4, "top screen hides: bar=" + hideBar + " letters=" + hideLetters + " alerts=" + hideAlerts + " resources=" + hideRes);
+        hideLearn = On("learn");
+        hideHud = On("hud");
+        Log(4, "top screen hides: bar=" + hideBar + " letters=" + hideLetters + " alerts=" + hideAlerts + " resources=" + hideRes
+               + " learning=" + hideLearn + " hud=" + hideHud);
     }
 
     static void ApplyOverlayHiding(bool want)
@@ -37,6 +40,65 @@ internal static partial class DualBridge
         try { HideLetters(want && hideLetters); } catch (Exception e) { LogOnce("hideletters", "hiding letters failed: " + (e.InnerException ?? e).Message); }
         try { HideAlerts(want && hideAlerts); } catch (Exception e) { LogOnce("hidealerts", "hiding alerts failed: " + (e.InnerException ?? e).Message); }
         try { HideResources(want && hideRes); } catch (Exception e) { LogOnce("hideres", "hiding resources failed: " + (e.InnerException ?? e).Message); }
+        try { HideLearning(want && hideLearn); } catch (Exception e) { LogOnce("hidelearn", "hiding the learning helper failed: " + (e.InnerException ?? e).Message); }
+        try { HideHud(want && hideHud); } catch (Exception e) { LogOnce("hidehud", "hiding the map overlays failed: " + (e.InnerException ?? e).Message); }
+    }
+
+    // ---- learning helper: adaptive training off in memory (not saved), the player's choice back after.
+
+    static bool? savedTraining;
+
+    static void HideLearning(bool hide)
+    {
+        if (!hide && savedTraining == null) return;
+        Type tPrefs = game.GetType("Verse.Prefs") ?? game.GetType("RimWorld.Prefs");
+        object data = tPrefs?.GetField("data", All)?.GetValue(null);
+        FieldInfo f = data?.GetType().GetField("adaptiveTrainingEnabled", All);
+        if (f == null) { LogOnce("learnnames", "learning helper: preference not found"); return; }
+        if (hide)
+        {
+            if (savedTraining != null) { if ((bool)f.GetValue(data)) f.SetValue(data, false); return; }
+            savedTraining = (bool)f.GetValue(data);
+            f.SetValue(data, false);
+            Log(4, "learning helper hidden on top");
+        }
+        else
+        {
+            f.SetValue(data, savedTraining.Value);
+            savedTraining = null;
+            Log(4, "learning helper shown on top");
+        }
+    }
+
+    // ---- the game's screenshot mode: the time and date controls, weather, temperature, the cursor's
+    // readout, the colonist bar, messages and tooltips are not drawn (the game draws them together).
+
+    static object hudHandler;
+    static bool hudWasActive;
+
+    static void HideHud(bool hide)
+    {
+        if (!hide && hudHandler == null) return;
+        object handler = Mem(FindProp("UIRoot"), "screenshotMode");
+        if (handler == null) return;
+        PropertyInfo active = handler.GetType().GetProperty("Active", All);
+        if (active == null) return;
+        if (hide)
+        {
+            if (!ReferenceEquals(handler, hudHandler))
+            {
+                hudWasActive = (bool)active.GetValue(handler);
+                hudHandler = handler;
+                Log(4, "map overlays hidden on top");
+            }
+            if (!(bool)active.GetValue(handler)) active.SetValue(handler, true);
+        }
+        else
+        {
+            if (ReferenceEquals(handler, hudHandler)) active.SetValue(handler, hudWasActive);
+            hudHandler = null;
+            Log(4, "map overlays shown on top");
+        }
     }
 
     // ---- letters ------------------------------------------------------------------------------------

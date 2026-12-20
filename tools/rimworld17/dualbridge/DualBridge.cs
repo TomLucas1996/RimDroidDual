@@ -210,6 +210,7 @@ internal static partial class DualBridge
                 sentArchItems = archItems;
                 sentLetters = homeLetters;
                 sentAlerts = homeAlerts;
+                sentMessages = homeMessages;
                 sentVersion++;
                 Send("{\"v\":" + sentVersion + "," + state.Substring(1));
             }
@@ -566,6 +567,8 @@ internal static partial class DualBridge
                 case "letter": LetterCommand(Int(c, "i"), false); break;
                 case "letterDismiss": LetterCommand(Int(c, "i"), true); break;
                 case "alert": AlertCommand(Int(c, "i")); break;
+                case "msg": MessageCommand(Int(c, "i")); break;
+                case "gameMenu": GameMenuCommand(Str(c, "a")); break;
                 case "dialogPick": DialogPick(Int(c, "id"), Int(c, "i")); break;
                 case "dialogTop": DialogToTop(Int(c, "id")); break;
                 case "icon": QueueIcon(Int(c, "id")); break;

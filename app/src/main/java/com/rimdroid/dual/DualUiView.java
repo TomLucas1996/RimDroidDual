@@ -57,6 +57,8 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
             { "letters", "Letters", "Shown down here when no tab is open." },
             { "alerts", "Alerts", "Shown down here when no tab is open." },
             { "res", "Resources", "Shown down here when no tab is open. The top uses the grouped list while hidden." },
+            { "learn", "Learning helper", "The game's tips in the top right corner." },
+            { "hud", "Time, weather and map info", "Date, time controls, weather, temperature, the cursor info, messages and the colonist bar: the game hides them together. Messages are shown down here." },
     };
 
     private android.content.SharedPreferences prefs() {
@@ -68,6 +70,87 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         android.content.SharedPreferences p = prefs();
         try { for (String[] opt : HIDE_OPTIONS) o.put(opt[0], p.getBoolean("hide_" + opt[0], true)); } catch (JSONException ignored) {}
         return o;
+    }
+
+    private LinearLayout gameMenu;
+    private boolean canSave = true, quitArmed;
+
+    /** Esc: closes what is open down here; with nothing open, the game menu. */
+    private void escape() {
+        if (settingsPanel.getVisibility() == VISIBLE) { settingsPanel.setVisibility(GONE); return; }
+        if (gameMenu.getVisibility() == VISIBLE) { gameMenu.setVisibility(GONE); return; }
+        if (menuPanel.getVisibility() == VISIBLE && !menuIsDialog) { command("menuClose", "id", menuId); return; }
+        if (archMode) { setArchMode(false); return; }
+        if (panelMode != null) { setPanelMode(null); return; }
+        showGameMenu();
+    }
+
+    private void showGameMenu() {
+        quitArmed = false;
+        gameMenu.removeAllViews();
+        fillGameMenu(gameMenu);
+        gameMenu.setVisibility(VISIBLE);
+    }
+
+    private LinearLayout buildGameMenu(Context context) {
+        LinearLayout panel = new LinearLayout(context);
+        panel.setOrientation(VERTICAL);
+        panel.setPadding(dp(14), dp(10), dp(14), dp(10));
+        panel.setBackground(rounded(0xF01F232A, dp(8)));
+        panel.setClickable(true);
+        panel.setVisibility(GONE);
+        return panel;
+    }
+
+    private void fillGameMenu(LinearLayout panel) {
+        Context context = getContext();
+        TextView title = text("Menu", 16, TEXT);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setPadding(0, 0, 0, dp(8));
+        panel.addView(title);
+        LinearLayout cols = new LinearLayout(context);
+        panel.addView(cols, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout left = new LinearLayout(context), right = new LinearLayout(context);
+        left.setOrientation(VERTICAL);
+        right.setOrientation(VERTICAL);
+        cols.addView(left, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LayoutParams rlp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rlp.leftMargin = dp(10);
+        cols.addView(right, rlp);
+        menuButton(left, "Resume", BUTTON, () -> gameMenu.setVisibility(GONE));
+        if (canSave) menuButton(left, "Save", BUTTON, () -> gameAction("save"));
+        if (canSave) menuButton(left, "Load", BUTTON, () -> gameAction("load"));
+        menuButton(left, "Options", BUTTON, () -> gameAction("options"));
+        menuButton(right, "Settings for this screen", BUTTON, () -> { gameMenu.setVisibility(GONE); settingsPanel.setVisibility(VISIBLE); });
+        menuButton(right, "Esc on the top screen", BUTTON, () -> { gameMenu.setVisibility(GONE); if (onEscape != null) onEscape.run(); });
+        if (canSave) {
+            final TextView[] quit = new TextView[1];
+            quit[0] = menuButton(right, "Quit to main menu", 0xFF5A2E2E, () -> {
+                if (!quitArmed) { quitArmed = true; quit[0].setText("Unsaved progress is lost. Tap again to quit."); return; }
+                gameAction("mainMenu");
+            });
+        }
+        TextView note = text("Save, Load and Options open on the top screen.", 12, DIM);
+        note.setPadding(0, dp(8), 0, 0);
+        panel.addView(note);
+    }
+
+    private TextView menuButton(LinearLayout parent, String label, int color, Runnable r) {
+        TextView b = button(label, 15);
+        b.setBackground(rounded(color, dp(6)));
+        b.setMinHeight(dp(52));
+        b.setOnClickListener(v -> r.run());
+        LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(8);
+        parent.addView(b, lp);
+        return b;
+    }
+
+    private void gameAction(String a) {
+        gameMenu.setVisibility(GONE);
+        JSONObject c = DualUiClient.obj("c", "gameMenu");
+        try { c.put("a", a); } catch (JSONException ignored) {}
+        client.sendCommand(c);
     }
 
     private LinearLayout buildSettings(Context context) {
@@ -151,10 +234,10 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         top.addView(speedRow);
         selLabel = text("", 16, TEXT);
         selLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        selLabel.setSingleLine(true);
+        selLabel.setMaxLines(2);
         selLabel.setEllipsize(TextUtils.TruncateAt.END);
-        selLabel.setPadding(dp(8), 0, dp(8), 0);
-        top.addView(selLabel, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        selLabel.setPadding(dp(4), dp(6), dp(4), 0);
+        top.addView(new View(context), new LayoutParams(0, 1, 1f));   // the name has its own row below
         infoButton = button("Info", 13);
         infoButton.setOnClickListener(v -> setPanelMode(INFO.equals(panelMode) ? null : INFO));
         top.addView(infoButton, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
@@ -171,13 +254,15 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         pad2.setOnClickListener(v -> { if (onTouchpad != null) onTouchpad.run(); });
         top.addView(pad2, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
         margin(pad2, dp(4), 0, 0, 0);
+        pad2.setVisibility(GONE);   // not needed for now; the switch to the touch controls stays in code
         TextView esc = button("Esc", 14);
-        esc.setOnClickListener(v -> { if (onEscape != null) onEscape.run(); });
+        esc.setOnClickListener(v -> escape());
         top.addView(esc, new LayoutParams(dp(56), dp(44)));
         margin(esc, dp(4), 0, 0, 0);
         addView(top);
 
         // Selection info.
+        addView(selLabel, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         selInfo = text("", 12, DIM);
         selInfo.setMaxLines(4);
         selInfo.setEllipsize(TextUtils.TruncateAt.END);
@@ -299,6 +384,8 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         menuPanel.setVisibility(GONE);
         middle.addView(menuPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         settingsPanel = buildSettings(context);
+        gameMenu = buildGameMenu(context);
+        middle.addView(gameMenu, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         middle.addView(settingsPanel, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         LayoutParams mlp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         mlp.setMargins(0, dp(4), 0, dp(6));
@@ -344,7 +431,8 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
 
         JSONObject sel = s != null ? s.optJSONObject("sel") : null;
         int count = sel != null ? sel.optInt("count") : 0;
-        selLabel.setText(count > 0 ? sel.optString("label") : (inGame ? "Nothing selected" : ""));
+        selLabel.setText(count > 0 ? sel.optString("label") : "");
+        selLabel.setVisibility(count > 0 ? VISIBLE : GONE);
         deselect.setVisibility(count > 0 ? VISIBLE : INVISIBLE);
         boolean pawn = sel != null && sel.optBoolean("pawn");
         infoButton.setVisibility(inGame && (pawn || INFO.equals(panelMode)) ? VISIBLE : GONE);
@@ -375,6 +463,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         panelView.setVisibility(showPanel ? VISIBLE : GONE);
         // Nothing selected and no window: the colony's letters, alerts and resources.
         JSONObject home = s != null ? s.optJSONObject("home") : null;
+        if (home != null) canSave = home.optBoolean("canSave", true);
         boolean showHome = inGame && !showArch && !showPanel && count == 0 && home != null;
         if (showHome) homeView.render(home);
         homeView.setVisibility(showHome ? VISIBLE : GONE);
