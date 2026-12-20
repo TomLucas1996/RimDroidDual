@@ -978,10 +978,35 @@ internal static partial class DualBridge
         return top;
     }
 
+    // The log names every window that opens (what the top screen shows that the second does not).
+    static readonly HashSet<object> seenWindows = new HashSet<object>(ReferenceEqualityComparer.Instance);
+    static void WatchWindows()
+    {
+        try
+        {
+            List<object> wins = List(Mem(Get(pWindowStack, null), "Windows"));
+            var now = new HashSet<object>(wins, ReferenceEqualityComparer.Instance);
+            foreach (object win in wins) if (!seenWindows.Contains(win)) Log(4, "window opened: " + win.GetType().FullName);
+            seenWindows.Clear();
+            seenWindows.UnionWith(now);
+        }
+        catch { }
+    }
+
     static void WriteMenu(Utf8JsonWriter w)
     {
         object menu = TopFloatMenu();
-        if (!ReferenceEquals(menu, currentMenu)) { currentMenu = menu; if (menu != null) currentMenuId++; }
+        if (!ReferenceEquals(menu, currentMenu))
+        {
+            currentMenu = menu;
+            if (menu != null)
+            {
+                currentMenuId++;
+                int n = (tFloatMenu.GetField("options", All)?.GetValue(menu) as IList)?.Count ?? -1;
+                Log(4, "float menu " + menu.GetType().Name + " with " + n + " option(s)");
+            }
+        }
+        WatchWindows();
         currentMenuOptions = new List<object>();
         if (menu == null) return;
         IList options = null;

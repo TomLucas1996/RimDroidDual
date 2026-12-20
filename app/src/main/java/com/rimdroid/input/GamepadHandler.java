@@ -85,7 +85,7 @@ public class GamepadHandler {
         /** Select the next colonist; false if not handled. */
         default boolean nextColonist() { return false; }
     }
-    private boolean aLatched, eA, eX, xOrders, eLT, eRT;
+    private boolean aLatched, eA, eX, xOrders, eLT, eRT, eR3, r3Orders;
     private Actions actions;
     public void setActions(Actions a) { actions = a; }
 
@@ -120,7 +120,7 @@ public class GamepadHandler {
         dUp = dDown = dLeft = dRight = false;
         ePause = eSpeed1 = eSpeed2 = eSpeed3 = false;
         ePause2 = eBack = eMenu = eTab = false;
-        aLatched = eA = eX = xOrders = eLT = eRT = false;
+        aLatched = eA = eX = xOrders = eLT = eRT = eR3 = r3Orders = false;
         accelT = 0;
     }
 
@@ -245,7 +245,10 @@ public class GamepadHandler {
             // R3 -> orders (right click)
             if (bX && !eX) xOrders = actions == null || !actions.nextColonist();
             eX = bX;
-            setHeld(Binding.MOUSE_RIGHT, (bX && xOrders) || bR3);
+            // R3 only with someone to give orders to: with nothing selected the game opens a menu on top
+            if (bR3 && !eR3) r3Orders = actions == null || actions.ordersTarget();
+            eR3 = bR3;
+            setHeld(Binding.MOUSE_RIGHT, (bX && xOrders) || (bR3 && r3Orders));
             // LT / RT -> rotate while placing, else game speed down / up
             setHeld(Binding.KEY_Q, placing && ltDown);
             setHeld(Binding.KEY_E, placing && rtDown);
