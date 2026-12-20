@@ -408,6 +408,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private LinearLayout pawnBox, gizmoRow;
     private FrameLayout infoHost, middle;
     private boolean pawnMode, storeMode, rowMode;
+    private String lastSelKey;
     private DualStorageView storeView;
     private String requestedPanel;
     private final LinearLayout archPanel, archCats, placingBar;
@@ -665,6 +666,15 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         selLabel.setVisibility(count > 0 ? VISIBLE : GONE);
         deselect.setVisibility(count > 0 ? VISIBLE : INVISIBLE);
         boolean pawn = sel != null && sel.optBoolean("pawn");
+        // Something newly selected (on the map, with X ...): the Architect or a tab open down here
+        // closes, so the selection's view shows.
+        String selKey = inGame && count > 0 ? count + "|" + sel.optString("label") : null;
+        if (selKey != null && !selKey.equals(lastSelKey) && (archMode || panelMode != null)) {
+            if (archMode) { archMode = false; sendArch(); }
+            if (panelMode != null) { panelMode = null; sendPanel(); }
+            lastTabsKey = null;
+        }
+        lastSelKey = selKey;
         pawnMode = inGame && pawn && count == 1 && !archMode && panelMode == null;
         JSONObject store = inGame && count == 1 && sel != null ? s.optJSONObject("store") : null;
         boolean wasStore = storeMode;
