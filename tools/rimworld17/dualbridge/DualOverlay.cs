@@ -269,7 +269,7 @@ internal static partial class DualBridge
             if (int.TryParse(row, out int i) && i >= 0 && i < panelMsgs.Count && col == "go")
             {
                 object target = Mem(Mem(panelMsgs[i], "lookTargets"), "PrimaryTarget");
-                Type jumper = game.GetType("RimWorld.CameraJumper");
+                Type jumper = (game.GetType("Verse.CameraJumper") ?? game.GetType("RimWorld.CameraJumper"));
                 if (target != null && jumper != null) InvokeOpt(null, jumper, "TryJumpAndSelect", target);
             }
             return true;

@@ -831,6 +831,20 @@ internal static partial class DualBridge
         w.WriteEndArray();
     }
 
+    /** An IArchivable's text; Verse.Message implements the interface explicitly, so read it through the interface. */
+    static string Archived(object a, string prop)
+    {
+        if (a == null) return null;
+        object v = null;
+        try { v = Mem(a, prop); } catch { }
+        if (v == null)
+        {
+            Type iface = a.GetType().GetInterface("IArchivable");
+            try { v = iface?.GetProperty(prop)?.GetValue(a); } catch { }
+        }
+        return v?.ToString();
+    }
+
     static void WriteHistory(Utf8JsonWriter w)
     {
         w.WriteString("title", "History");
@@ -842,7 +856,7 @@ internal static partial class DualBridge
             for (int i = items.Count - 1; i >= 0 && n < 80; i--, n++)
             {
                 object a = items[i];
-                Item(w, i.ToString(), Mem(a, "ArchivedLabel")?.ToString() ?? Label(a), null, -1, null, Mem(a, "ArchivedTooltip")?.ToString(), false);
+                Item(w, i.ToString(), StripTags(Archived(a, "ArchivedLabel") ?? Label(a)), null, -1, null, Archived(a, "ArchivedTooltip"), false);
             }
         });
         w.WriteEndArray();

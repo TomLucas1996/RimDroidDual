@@ -640,7 +640,7 @@ internal static partial class DualBridge
     // CameraJumper.TryJump(GlobalTargetInfo): a thing goes in through GlobalTargetInfo(Thing).
     static void JumpTo(object thing)
     {
-        Type jumper = game.GetType("RimWorld.CameraJumper");
+        Type jumper = (game.GetType("Verse.CameraJumper") ?? game.GetType("RimWorld.CameraJumper"));
         Type gti = game.GetType("RimWorld.Planet.GlobalTargetInfo");
         if (jumper == null || gti == null || thing == null) return;
         object target = null;

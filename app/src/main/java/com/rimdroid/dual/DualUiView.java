@@ -480,7 +480,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
             b.setForeground(new Glyph(i, dp(1)));
             b.setOnClickListener(v -> setPanelMode(id.equals(panelMode) ? null : id));
             top.addView(b, new LayoutParams(0, dp(44), 1f));
-            margin(b, i == 0 ? dp(6) : dp(4), 0, 0, 0);
+            margin(b, i == 0 ? 0 : dp(4), 0, 0, 0);   // the last speed button's own margin makes the first gap
             viewButtons[i] = b;
         }
         selLabel = text("", 16, TEXT);
@@ -1003,10 +1003,11 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         for (int i = 0; i < list.length(); i++) {
             JSONObject t = list.optJSONObject(i);
             if (t == null) continue;
+            final String id = t.optString("id");
+            if ("Menu".equals(id)) continue;   // Esc (top right) opens the same menu down here
             TextView b = button(t.optString("label"), 13);
             b.setSingleLine(true);
             b.setPadding(dp(14), 0, dp(14), 0);
-            final String id = t.optString("id");
             boolean active = ARCHITECT.equals(id) ? archMode : panelTabs.contains(id) ? id.equals(panelMode) : t.optBoolean("active");
             b.setBackground(rounded(active ? ACTIVE : BUTTON, dp(6)));
             if (t.optBoolean("disabled")) b.setAlpha(0.4f);

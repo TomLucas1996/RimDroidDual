@@ -208,7 +208,7 @@ internal static partial class DualBridge
     {
         if (index < 0 || index >= sentMessages.Count) return;
         object target = Mem(Mem(sentMessages[index], "lookTargets"), "PrimaryTarget");
-        Type jumper = game.GetType("RimWorld.CameraJumper");
+        Type jumper = (game.GetType("Verse.CameraJumper") ?? game.GetType("RimWorld.CameraJumper"));
         if (target != null && jumper != null) InvokeOpt(null, jumper, "TryJumpAndSelect", target);
     }
 
@@ -268,7 +268,7 @@ internal static partial class DualBridge
         object report = InvokeOpt(a, a.GetType(), "GetReport");
         object first = null;
         foreach (object t in List(Mem(report, "AllCulprits"))) { first = t; break; }
-        Type jumper = game.GetType("RimWorld.CameraJumper");
+        Type jumper = (game.GetType("Verse.CameraJumper") ?? game.GetType("RimWorld.CameraJumper"));
         if (first != null && jumper != null) InvokeOpt(null, jumper, "TryJumpAndSelect", first);
     }
 
