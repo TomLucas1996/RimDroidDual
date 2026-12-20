@@ -496,10 +496,10 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         // The architect: categories on the left, their designators on the right.
         archPanel = new LinearLayout(context) {
             // The categories take what the tiles leave: as many whole columns of tiles as fit (the
-            // categories at least 150 dp wide), and no empty strip right of the tiles.
+            // categories at least 110 dp wide: four columns on the Thor), and no empty strip right of the tiles.
             @Override protected void onMeasure(int wSpec, int hSpec) {
                 int total = MeasureSpec.getSize(wSpec) - getPaddingLeft() - getPaddingRight();
-                int tile = dp(TILE_W), gap = dp(6), pad = dp(6), minCat = dp(150);
+                int tile = dp(TILE_W), gap = dp(6), pad = dp(6), minCat = dp(110);
                 int cols = Math.max(1, (total - minCat - pad + gap) / (tile + gap));
                 int items = pad + cols * tile + (cols - 1) * gap;
                 View cat = getChildAt(0);
@@ -513,7 +513,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         archCats = new LinearLayout(context);
         archCats.setOrientation(VERTICAL);
         catScroll.addView(archCats);
-        archPanel.addView(catScroll, new LayoutParams(dp(150), ViewGroup.LayoutParams.MATCH_PARENT));
+        archPanel.addView(catScroll, new LayoutParams(dp(110), ViewGroup.LayoutParams.MATCH_PARENT));
         ScrollView itemScroll = new ScrollView(context);
         archItems = new FlowLayout(context, dp(6));
         archItems.setPadding(dp(6), 0, 0, 0);
@@ -739,8 +739,8 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
                 final String id = c.optString("id");
                 TextView b = button(c.optString("label"), 14);
                 b.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-                b.setPadding(dp(10), 0, dp(6), 0);
-                b.setSingleLine(true);
+                b.setPadding(dp(8), 0, dp(4), 0);
+                b.setMaxLines(2);   // a long name wraps in the narrower column
                 b.setEllipsize(TextUtils.TruncateAt.END);
                 b.setBackground(rounded(id.equals(archCat) ? ACTIVE : BUTTON, dp(6)));
                 b.setOnClickListener(x -> { archCat = id; sendArch(); });
