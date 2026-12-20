@@ -68,7 +68,10 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private JSONObject hideConfig() {
         JSONObject o = new JSONObject();
         android.content.SharedPreferences p = prefs();
-        try { for (String[] opt : HIDE_OPTIONS) o.put(opt[0], p.getBoolean("hide_" + opt[0], true)); } catch (JSONException ignored) {}
+        try {
+            for (String[] opt : HIDE_OPTIONS) o.put(opt[0], p.getBoolean("hide_" + opt[0], true));
+            o.put("zoomMin", p.getInt("zoom_min", 6));
+        } catch (JSONException ignored) {}
         return o;
     }
 
@@ -161,7 +164,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         panel.setClickable(true);
         LinearLayout head = new LinearLayout(context);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("Top screen: hide", 16, TEXT);
+        TextView title = text("Settings", 16, TEXT);
         title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         head.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         TextView close = button("Close", 14);
@@ -169,9 +172,23 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         close.setOnClickListener(v -> panel.setVisibility(GONE));
         head.addView(close, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
         panel.addView(head);
-        TextView note = text("Applies at once. In Touchpad mode the top screen shows everything again.", 12, DIM);
-        note.setPadding(0, dp(4), 0, dp(8));
-        panel.addView(note);
+
+        ScrollView scroll = new ScrollView(context);
+        LinearLayout cols = new LinearLayout(context);
+        scroll.addView(cols);
+        panel.addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout left = new LinearLayout(context), right = new LinearLayout(context);
+        left.setOrientation(VERTICAL);
+        right.setOrientation(VERTICAL);
+        cols.addView(left, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LayoutParams rlp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        rlp.leftMargin = dp(18);
+        cols.addView(right, rlp);
+
+        left.addView(section("Top screen: hide"));
+        TextView note = text("Applies at once.", 12, DIM);
+        note.setPadding(0, 0, 0, dp(6));
+        left.addView(note);
         for (String[] opt : HIDE_OPTIONS) {
             final String key = "hide_" + opt[0];
             android.widget.Switch sw = new android.widget.Switch(context);
@@ -184,15 +201,114 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
                 prefs().edit().putBoolean(key, on).apply();
                 client.setHideConfig(hideConfig());
             });
-            panel.addView(sw, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            left.addView(sw, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             TextView d = text(opt[2], 12, DIM);
             d.setPadding(0, 0, 0, dp(6));
-            panel.addView(d);
+            left.addView(d);
         }
+
+        // Controller: layout and the cursor stick (kept for every game).
+        android.content.SharedPreferences pad = com.rimdroid.input.GamepadTuning.prefs(context);
+        right.addView(section("Controller"));
+        LinearLayout layouts = new LinearLayout(context);
+        TextView[] lb = new TextView[2];
+        String[][] names = { { com.rimdroid.input.GamepadTuning.CLASSIC, "Classic" }, { com.rimdroid.input.GamepadTuning.TRIGGERS, "Triggers click" } };
+        TextView layoutHelp = text("", 12, DIM);
+        Runnable showLayout = () -> {
+            boolean classic = !com.rimdroid.input.GamepadTuning.TRIGGERS.equals(pad.getString(com.rimdroid.input.GamepadTuning.LAYOUT, com.rimdroid.input.GamepadTuning.CLASSIC));
+            lb[0].setBackground(rounded(classic ? ACTIVE : BUTTON, dp(6)));
+            lb[1].setBackground(rounded(classic ? BUTTON : ACTIVE, dp(6)));
+            layoutHelp.setText(classic
+                    ? "A select · B back · X orders (right click) · Y pause · LT/RT rotate · Select Architect · Start menu · LB/RB zoom"
+                    : "RT left click · LT right click · A Enter · B Esc · X Architect · Y pause · LB/RB zoom");
+        };
+        for (int i = 0; i < 2; i++) {
+            final String id = names[i][0];
+            lb[i] = button(names[i][1], 14);
+            lb[i].setOnClickListener(v -> { pad.edit().putString(com.rimdroid.input.GamepadTuning.LAYOUT, id).apply(); showLayout.run(); });
+            LayoutParams lp = new LayoutParams(0, dp(44), 1f);
+            if (i == 0) lp.rightMargin = dp(6);
+            layouts.addView(lb[i], lp);
+        }
+        right.addView(layouts);
+        layoutHelp.setPadding(0, dp(4), 0, dp(6));
+        right.addView(layoutHelp);
+        showLayout.run();
+        right.addView(slider(pad, com.rimdroid.input.GamepadTuning.SENSITIVITY, "Cursor speed", 100, 30, 300, "%"));
+        right.addView(slider(pad, com.rimdroid.input.GamepadTuning.ACCEL, "Acceleration (held stick)", 30, 0, 100, "%"));
+        right.addView(slider(pad, com.rimdroid.input.GamepadTuning.DEADZONE, "Deadzone", 15, 3, 40, "%"));
+
+        right.addView(section("Camera"));
+        android.view.View zoom = slider(prefs(), "zoom_min", "Closest zoom (game: 11, lower = closer)", 6, 2, 11, "");
+        right.addView(zoom);
+
         panel.setVisibility(GONE);
         client.setHideConfig(hideConfig());
         return panel;
     }
+
+    private TextView section(String s) {
+        TextView t = text(s, 15, TEXT);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setPadding(0, dp(8), 0, dp(4));
+        return t;
+    }
+
+    /** A labelled slider stored as an int in {@code p}; the zoom one also goes to the game. */
+    private View slider(android.content.SharedPreferences p, String key, String label, int def, int min, int max, String unit) {
+        LinearLayout box = new LinearLayout(getContext());
+        box.setOrientation(VERTICAL);
+        TextView t = text("", 13, TEXT);
+        box.addView(t);
+        android.widget.SeekBar bar = new android.widget.SeekBar(getContext());
+        bar.setMax(max - min);
+        int v = Math.max(min, Math.min(max, p.getInt(key, def)));
+        bar.setProgress(v - min);
+        t.setText(label + ": " + v + unit);
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(android.widget.SeekBar b, int progress, boolean user) {
+                int value = progress + min;
+                t.setText(label + ": " + value + unit);
+                if (!user) return;
+                p.edit().putInt(key, value).apply();
+                if (p == prefs()) client.setHideConfig(hideConfig());
+            }
+            @Override public void onStartTrackingTouch(android.widget.SeekBar b) {}
+            @Override public void onStopTrackingTouch(android.widget.SeekBar b) {}
+        });
+        box.addView(bar, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+        box.setPadding(0, 0, 0, dp(4));
+        return box;
+    }
+
+    // ---- the controller's B and Start (GamepadHandler.Actions) ----------------------------------------
+
+    private static DualUiView current;
+
+    /** B: closes what is open down here; else (nothing to cancel in the game either) nothing. */
+    public static boolean controllerBack() {
+        DualUiView v = current;
+        if (v == null || !v.isShown()) return false;
+        if (v.settingsPanel.getVisibility() == VISIBLE || v.gameMenu.getVisibility() == VISIBLE
+                || (v.menuPanel.getVisibility() == VISIBLE && !v.menuIsDialog) || v.archMode || v.panelMode != null) {
+            v.escape();
+            return true;
+        }
+        JSONObject s = v.client.lastState();
+        JSONObject sel = s != null ? s.optJSONObject("sel") : null;
+        boolean somethingToCancel = (s != null && s.optJSONObject("placing") != null) || (sel != null && sel.optInt("count") > 0);
+        return !somethingToCancel;   // the game's Escape cancels a placement or clears the selection
+    }
+
+    /** Start: the game menu down here. */
+    public static boolean controllerMenu() {
+        DualUiView v = current;
+        if (v == null || !v.isShown()) return false;
+        if (v.gameMenu.getVisibility() == VISIBLE) v.gameMenu.setVisibility(GONE);
+        else { v.settingsPanel.setVisibility(GONE); v.showGameMenu(); }
+        return true;
+    }
+
     private final DualPanelView homeView;     // letters, alerts, resources: while nothing else is shown
     private boolean menuIsDialog;
     private TextView menuCloseButton;
@@ -207,6 +323,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     public DualUiView(Context context, DualUiClient client, Runnable onTouchpad, Runnable onEscape) {
         super(context);
         this.client = client;
+        current = this;
         this.onTouchpad = onTouchpad;
         this.onEscape = onEscape;
         setOrientation(VERTICAL);

@@ -280,6 +280,10 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
             });
             if (gameUi) {
                 secondScreen.setNativeUi(dualUi, () -> ClrInput.tapKey(ClrInput.ESCAPE));
+                gamepad.setActions(new com.rimdroid.input.GamepadHandler.Actions() {
+                    @Override public boolean back() { return com.rimdroid.dual.DualUiView.controllerBack(); }
+                    @Override public boolean menu() { return com.rimdroid.dual.DualUiView.controllerMenu(); }
+                });
                 dualUi.start();
             }
         }

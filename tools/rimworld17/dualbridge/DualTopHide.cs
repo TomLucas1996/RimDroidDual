@@ -31,8 +31,36 @@ internal static partial class DualBridge
         hideRes = On("res");
         hideLearn = On("learn");
         hideHud = On("hud");
+        if (h.TryGetProperty("zoomMin", out JsonElement z) && z.ValueKind == JsonValueKind.Number) zoomMin = (float)z.GetDouble();
         Log(4, "top screen hides: bar=" + hideBar + " letters=" + hideLetters + " alerts=" + hideAlerts + " resources=" + hideRes
                + " learning=" + hideLearn + " hud=" + hideHud);
+    }
+
+    // ---- closest zoom: the camera config's sizeRange.min (the game: 11, Steam Deck 7.2) lowered while
+    // the second screen is connected; each config's own value comes back when it is gone.
+
+    static volatile float zoomMin = -1f;
+    static readonly Dictionary<object, float> zoomOriginal = new Dictionary<object, float>(ReferenceEqualityComparer.Instance);
+
+    static void ApplyZoom(bool connected)
+    {
+        try
+        {
+            object config = Mem(FindProp("CameraDriver"), "config");
+            if (config == null) return;
+            FieldInfo fRange = config.GetType().GetField("sizeRange", All);
+            object range = fRange?.GetValue(config);
+            FieldInfo fMin = range?.GetType().GetField("min", All);
+            if (fMin == null) { LogOnce("zoomnames", "zoom: sizeRange not found"); return; }
+            float cur = (float)fMin.GetValue(range);
+            if (!zoomOriginal.TryGetValue(config, out float orig)) { orig = cur; zoomOriginal[config] = cur; }
+            float want = connected && zoomMin > 0 ? Math.Min(orig, zoomMin) : orig;
+            if (Math.Abs(cur - want) < 0.01f) return;
+            fMin.SetValue(range, want);
+            fRange.SetValue(config, range);
+            Log(4, "closest zoom " + want + " (game " + orig + ")");
+        }
+        catch (Exception e) { LogOnce("zoom", "zoom failed: " + (e.InnerException ?? e).Message); }
     }
 
     static void ApplyOverlayHiding(bool want)

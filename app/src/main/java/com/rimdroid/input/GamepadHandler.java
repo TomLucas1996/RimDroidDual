@@ -14,14 +14,20 @@ import java.util.EnumSet;
  * the controller onto RimDroid's existing MNK injection: the same {@link InputControlsView} cursor
  * + {@link Binding} actions used by the on-screen controls.
  *
- * Default LOGICAL→action mapping (the physical→logical remap lives in GamepadMapping / the mapper UI):
- *   - Right stick    -> move the cursor (analog, per-frame)        [matches the on-screen layout]
+ * LOGICAL→action mapping (the physical→logical remap lives in GamepadMapping / the mapper UI); the
+ * face buttons and triggers follow the layout chosen in GamepadTuning:
+ *   - Right stick    -> move the cursor (analog, per-frame; speed, acceleration and deadzone tunable)
  *   - Left stick     -> camera pan (held W/A/S/D)
  *   - RB / LB        -> zoom in / out (mouse wheel, pulsed while held)
- *   - RT             -> left click      LT -> right click  (analog triggers as buttons)
- *   - A -> Enter      B -> Escape        X -> Tab (Architect)      Y -> Space (pause)
- *   - Start/Select -> Escape             L3 -> Q (rotate)          R3 -> Shift
+ *   - classic:  A -> left click   B -> back   X -> right click   Y -> pause
+ *               LT / RT -> rotate (Q / E)     Select -> Tab (Architect)   Start -> menu
+ *   - triggers: RT -> left click  LT -> right click  A -> Enter  B -> Escape  X -> Tab  Y -> pause
+ *               Start/Select -> Escape
+ *   - L3 -> Q (rotate)   R3 -> Shift
  *   - D-pad          -> time controls: Left=speed1, Up=speed2, Right=speed3, Down=pause (Space)
+ *
+ * "Back" and "menu" go first to {@link Actions} when set (the second screen's own UI closes what is
+ * open there, or opens its menu); unhandled, they are Escape.
  *
  * RimWorld's speed keys 1/2/3 may be unbound by default — set them in Options -> Keyboard if needed.
  *
@@ -35,7 +41,6 @@ import java.util.EnumSet;
 public class GamepadHandler {
 
     // --- tunables ---
-    private static final float DEADZONE      = 0.15f;  // stick deadzone (fraction)
     private static final float CAM_THRESHOLD = 0.50f;  // left-stick deflection to start a camera arrow
     private static final float TRIG_THRESH   = 0.30f;  // analog trigger press to count as a click
     private static final float CURSOR_PX_PER_SEC = 1400f;  // cursor speed at full deflection (screen px/s)
@@ -59,6 +64,14 @@ public class GamepadHandler {
     // rising-edge memory for tap actions (pause / speeds / tab)
     private boolean ePause, eSpeed1, eSpeed2, eSpeed3;
 
+    private boolean ePause2, eBack, eMenu, eTab;
+    private float accelT;   // seconds the cursor stick has been pushed far
+
+    /** The second screen's UI: whether it took "back" / "menu" (else they are Escape). */
+    public interface Actions { boolean back(); boolean menu(); }
+    private Actions actions;
+    public void setActions(Actions a) { actions = a; }
+
     private boolean running;
     private long lastFrameNs;
 
@@ -66,6 +79,7 @@ public class GamepadHandler {
         this.activity = activity;
         this.controls = controls;
         GamepadMapping.load(activity);   // physical→logical button remap (from the mapper UI), identity by default
+        GamepadTuning.prefs(activity);
     }
 
     // ============================= lifecycle =============================
@@ -88,6 +102,8 @@ public class GamepadHandler {
         bA = bB = bX = bY = bL1 = bR1 = bL2 = bR2 = bStart = bSelect = bL3 = bR3 = false;
         dUp = dDown = dLeft = dRight = false;
         ePause = eSpeed1 = eSpeed2 = eSpeed3 = false;
+        ePause2 = eBack = eMenu = eTab = false;
+        accelT = 0;
     }
 
     // ============================= input events =============================
@@ -180,10 +196,14 @@ public class GamepadHandler {
     };
 
     private void applyFrame(float dt) {
-        // right stick -> cursor
+        // right stick -> cursor; held far, it speeds up (acceleration) over about a second
         float cx = curve(rsX), cy = curve(rsY);
+        float push = (float) Math.hypot(cx, cy);
+        if (push > 0.5f) accelT = Math.min(1f, accelT + dt);
+        else accelT = Math.max(0f, accelT - dt * 4f);
+        float speed = CURSOR_PX_PER_SEC * GamepadTuning.sensitivity * (1f + GamepadTuning.accel * 3f * accelT);
         if (cx != 0f || cy != 0f)
-            controls.moveCursorBy(cx * CURSOR_PX_PER_SEC * dt, cy * CURSOR_PX_PER_SEC * dt);
+            controls.moveCursorBy(cx * speed * dt, cy * speed * dt);
 
         // left stick -> camera pan, matching RimWorld's controller profile
         setHeld(Binding.KEY_D, lsX >  CAM_THRESHOLD);
@@ -191,17 +211,29 @@ public class GamepadHandler {
         setHeld(Binding.KEY_S, lsY >  CAM_THRESHOLD);
         setHeld(Binding.KEY_W, lsY < -CAM_THRESHOLD);
 
-        // clicks live on the triggers only (RT=left, LT=right).
-        setHeld(Binding.MOUSE_LEFT,  rt > TRIG_THRESH || bR2);
-        setHeld(Binding.MOUSE_RIGHT, lt > TRIG_THRESH || bL2);
-
-        // Face buttons follow the labels drawn by RimWorld's controller UI.
-        setHeld(Binding.KEY_ENTER, bA);                        // A -> Accept / first command
-        setHeld(Binding.KEY_ESCAPE, bB || bStart || bSelect); // B/Menu -> Back
-        setHeld(Binding.KEY_TAB, bX);                          // X -> Architect
-        setHeld(Binding.KEY_SPACE, bY);                        // Y -> Pause/resume
-        setHeld(Binding.KEY_Q, bL3);                           // L3 -> rotate blueprint
-        setHeld(Binding.KEY_LSHIFT, bR3);                      // R3 -> queue/multi-select modifier
+        boolean ltDown = lt > TRIG_THRESH || bL2, rtDown = rt > TRIG_THRESH || bR2;
+        if (GamepadTuning.classic) {
+            setHeld(Binding.MOUSE_LEFT, bA);                       // A -> select / place
+            setHeld(Binding.MOUSE_RIGHT, bX);                      // X -> orders
+            setHeld(Binding.KEY_Q, ltDown || bL3);                 // LT -> rotate left
+            setHeld(Binding.KEY_E, rtDown);                        // RT -> rotate right
+            ePause2 = edgeTap(Binding.KEY_SPACE, bY, ePause2);     // Y -> pause / resume
+            eTab = edgeTap(Binding.KEY_TAB, bSelect, eTab);        // Select -> Architect
+            if (bB && !eBack && (actions == null || !actions.back())) controls.tapCursor(Binding.KEY_ESCAPE);
+            eBack = bB;
+            if (bStart && !eMenu && (actions == null || !actions.menu())) controls.tapCursor(Binding.KEY_ESCAPE);
+            eMenu = bStart;
+        } else {
+            // clicks on the triggers (RT=left, LT=right), face buttons as RimWorld's controller UI labels them
+            setHeld(Binding.MOUSE_LEFT,  rtDown);
+            setHeld(Binding.MOUSE_RIGHT, ltDown);
+            setHeld(Binding.KEY_ENTER, bA);                        // A -> Accept / first command
+            setHeld(Binding.KEY_ESCAPE, bB || bStart || bSelect); // B/Menu -> Back
+            setHeld(Binding.KEY_TAB, bX);                          // X -> Architect
+            setHeld(Binding.KEY_SPACE, bY);                        // Y -> Pause/resume
+            setHeld(Binding.KEY_Q, bL3);                           // L3 -> rotate blueprint
+        }
+        setHeld(Binding.KEY_LSHIFT, bR3);                          // R3 -> queue/multi-select modifier
 
         // bumpers -> pulsed zoom (mouse wheel). SCROLL bindings act once per inject.
         zoomAccum += dt;
@@ -239,9 +271,9 @@ public class GamepadHandler {
 
     /** Deadzone + light response curve (squared) for precise slow cursor moves. */
     private static float curve(float v) {
-        float a = Math.abs(v);
-        if (a < DEADZONE) return 0f;
-        float n = (a - DEADZONE) / (1f - DEADZONE);   // 0..1 past the deadzone
+        float a = Math.abs(v), dz = GamepadTuning.deadzone;
+        if (a < dz) return 0f;
+        float n = Math.min(1f, (a - dz) / (1f - dz));   // 0..1 past the deadzone
         return Math.signum(v) * n * n;
     }
 

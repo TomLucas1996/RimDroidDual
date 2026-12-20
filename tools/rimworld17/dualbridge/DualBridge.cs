@@ -1042,6 +1042,7 @@ internal static partial class DualBridge
     {
         bool want = hideTopWanted && Get(pCurrentMap, null) != null;
         ApplyOverlayHiding(want);
+        ApplyZoom(clientStream != null);
         bool barWant = want && hideBar;
         if (fButtonVisible != null && barWant != hideApplied)
         {
