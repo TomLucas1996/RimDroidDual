@@ -289,6 +289,7 @@ public class ClrActivity extends com.ludeon.waylith.WaylithActivity {
                     @Override public boolean speedStep(int d) { return com.rimdroid.dual.DualUiView.controllerSpeed(d); }
                     @Override public boolean nextColonist() { return com.rimdroid.dual.DualUiView.controllerNextColonist(); }
                     @Override public boolean nextTab() { return com.rimdroid.dual.DualUiView.controllerNextTab(); }
+                    @Override public boolean cancelPlacing() { return com.rimdroid.dual.DualUiView.controllerCancelPlacing(); }
                     @Override public boolean pause() { return com.rimdroid.dual.DualUiView.controllerPause(); }
                 });
                 dualUi.start();

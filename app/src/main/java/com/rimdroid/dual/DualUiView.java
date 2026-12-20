@@ -370,6 +370,14 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         return true;
     }
 
+    /** B during a drag: the game drops the designator (nothing is placed). */
+    public static boolean controllerCancelPlacing() {
+        DualUiView v = current;
+        if (v == null || !v.isShown() || v.client.lastState() == null) return false;
+        v.command("archCancel", null, 0);
+        return true;
+    }
+
     /** Pause / resume, from the controller. */
     public static boolean controllerPause() {
         DualUiView v = current;
@@ -416,6 +424,9 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private android.widget.ImageView styleIcon;
     private TextView styleLabel;
     private int lastStyleIc = -1;
+    private HorizontalScrollView matsScroll;
+    private LinearLayout matsRow;
+    private String lastMatsKey;
     private final FlowLayout archItems;
     private final TextView placingLabel;
     private final android.widget.ImageView placingIcon;
@@ -541,6 +552,14 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         LayoutParams plp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.setMargins(0, dp(4), 0, 0);
         addView(placingBar, plp);
+        // A building's materials (wood, steel ...), the chosen one highlighted: a tap picks another.
+        matsScroll = new HorizontalScrollView(context);
+        matsScroll.setHorizontalScrollBarEnabled(false);
+        matsRow = new LinearLayout(context);
+        matsRow.setPadding(0, dp(4), 0, 0);
+        matsScroll.addView(matsRow);
+        matsScroll.setVisibility(GONE);
+        addView(matsScroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Commands of the selection.
         FrameLayout middle = new FrameLayout(context);
@@ -793,7 +812,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
 
     private void renderPlacing(JSONObject p) {
         placingBar.setVisibility(p != null ? VISIBLE : GONE);
-        if (p == null) return;
+        if (p == null) { matsScroll.setVisibility(GONE); lastMatsKey = null; return; }
         placingLabel.setText(p.optString("label"));
         int ic = p.optInt("ic", -1);
         placingIcon.clearColorFilter();
@@ -803,6 +822,37 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         int rot = p.optBoolean("rot") ? VISIBLE : GONE;
         rotLeft.setVisibility(rot);
         rotRight.setVisibility(rot);
+        JSONArray mats = p.optJSONArray("mats");
+        matsScroll.setVisibility(mats != null && mats.length() > 0 ? VISIBLE : GONE);
+        String matsKey = String.valueOf(mats);
+        if (mats != null && !matsKey.equals(lastMatsKey)) {
+            lastMatsKey = matsKey;
+            matsRow.removeAllViews();
+            for (int i = 0; i < mats.length(); i++) {
+                JSONObject m = mats.optJSONObject(i);
+                if (m == null) continue;
+                final int idx = i;
+                LinearLayout chip = new LinearLayout(getContext());
+                chip.setGravity(Gravity.CENTER_VERTICAL);
+                chip.setPadding(dp(6), 0, dp(10), 0);
+                chip.setBackground(rounded(m.optBoolean("on") ? ACTIVE : BUTTON, dp(6)));
+                int ic = m.optInt("ic", -1);
+                if (ic >= 0 && !noIcon.contains(ic)) {
+                    android.widget.ImageView iv = new android.widget.ImageView(getContext());
+                    iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+                    chip.addView(iv, new LayoutParams(dp(30), dp(30)));
+                    bindIcon(iv, null, ic, 0);
+                }
+                TextView t = text(m.optString("l"), 13, TEXT);
+                t.setSingleLine(true);
+                t.setPadding(dp(4), 0, 0, 0);
+                chip.addView(t);
+                chip.setOnClickListener(v -> command("stuff", "i", idx));
+                LayoutParams cl = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+                cl.rightMargin = dp(4);
+                matsRow.addView(chip, cl);
+            }
+        }
         JSONObject style = p.optJSONObject("style");
         styleBox.setVisibility(style != null ? VISIBLE : GONE);
         if (style != null) {

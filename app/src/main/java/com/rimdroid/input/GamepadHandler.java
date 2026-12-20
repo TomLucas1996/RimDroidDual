@@ -87,10 +87,13 @@ public class GamepadHandler {
         default boolean nextColonist() { return false; }
         /** Y: the next tab of the second screen. False: tap Space (pause) instead. */
         default boolean nextTab() { return false; }
+        /** B during a drag: drop the designator in the game. False: not possible (Escape instead). */
+        default boolean cancelPlacing() { return false; }
         /** Pause / resume. False: tap Space. */
         default boolean pause() { return false; }
     }
     private boolean bGuide, eGuide;
+    private float aCancelT;
     private boolean aLatched, aEnding, eA, eX, xOrders, eLT, eRT, eR3, r3Orders;
     private Actions actions;
     public void setActions(Actions a) { actions = a; }
@@ -132,6 +135,7 @@ public class GamepadHandler {
         ePause = eSpeed1 = eSpeed2 = eSpeed3 = false;
         ePause2 = eBack = eMenu = eTab = false;
         bGuide = eGuide = false;
+        aCancelT = 0f;
         aLatched = aEnding = eA = eX = xOrders = eLT = eRT = eR3 = r3Orders = false;
         accelT = 0;
     }
@@ -249,8 +253,14 @@ public class GamepadHandler {
             // ends it (no holding A while steering the cursor).
             // The press that ends a drag only releases the button: held on, it would press it again in
             // the same frame, and the game would see no release (nothing designated).
-            if (aLatched && !placing) { aLatched = false; setHeld(Binding.MOUSE_LEFT, false); }
-            if (bA && !eA) {
+            if (aLatched && !placing) { aLatched = false; aCancelT = 0f; setHeld(Binding.MOUSE_LEFT, false); }
+            // B during a drag: the game drops the designator first (through the second screen's
+            // bridge); the button stays down until it has, so its release designates nothing.
+            if (aCancelT > 0f) {
+                aCancelT -= dt;
+                if (aCancelT <= 0f && aLatched) { aLatched = false; setHeld(Binding.MOUSE_LEFT, false); }
+            }
+            if (bA && !eA && aCancelT <= 0f) {
                 if (aLatched) { aLatched = false; aEnding = true; setHeld(Binding.MOUSE_LEFT, false); }
                 else if (actions != null && actions.dragPlacing()) { aLatched = true; setHeld(Binding.MOUSE_LEFT, true); }
             }
@@ -282,10 +292,14 @@ public class GamepadHandler {
             if (bSelect && !eTab) pauseNow();                      // Select (the Thor's Option) -> pause
             eTab = bSelect;
             if (bB && !eBack) {
-                if (aLatched) {   // a drag under way: B cancels the placement, nothing is placed
-                    controls.tapCursor(Binding.KEY_ESCAPE);
-                    aLatched = false;
-                    setHeld(Binding.MOUSE_LEFT, false);
+                if (aLatched && aCancelT <= 0f) {   // a drag under way: B cancels the placement, nothing is placed
+                    if (actions != null && actions.cancelPlacing()) aCancelT = 1.5f;
+                    else {   // without the bridge: Escape, and the release a little later
+                        controls.tapCursor(Binding.KEY_ESCAPE);
+                        aCancelT = 0.3f;
+                    }
+                } else if (aLatched) {
+                    // cancelling already
                 } else if (actions == null || !actions.back()) controls.tapCursor(Binding.KEY_ESCAPE);
             }
             eBack = bB;

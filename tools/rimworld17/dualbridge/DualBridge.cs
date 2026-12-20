@@ -567,6 +567,7 @@ internal static partial class DualBridge
                 case "archCancel": Call(Get(pDesignatorManager, null), "Deselect"); break;
                 case "archRotate": RotatePlacing(Int(c, "d")); break;
                 case "drawStyle": DrawStyleStep(Int(c, "d")); break;
+                case "stuff": PickStuff(Int(c, "i")); break;
                 case "panel": panelOpen = Str(c, "id"); break;
                 case "cell": PanelCell(c); break;
                 case "store": StoreCommand(c); break;
@@ -821,6 +822,7 @@ internal static partial class DualBridge
             }
         }
         catch (Exception e) { LogOnce("drawStyle", "draw style: " + e.Message); }
+        try { WriteStuff(w, des); } catch (Exception e) { LogOnce("stuff", "materials: " + e.Message); }
         WriteIcon(w, des);
         w.WriteEndObject();
     }
@@ -846,6 +848,60 @@ internal static partial class DualBridge
     {
         if (version != sentVersion || index < 0 || index >= sentArchItems.Count) { Log(4, "architect item " + index + " is stale"); return; }
         ClickGroup(sentArchItems[index]);
+        TakeStuffMenu();
+    }
+
+    // A building made of materials (a wall ...): the game opens a menu of them, and until it is
+    // closed a click on the map only closes it. The menu closes at once (the designator keeps its
+    // material, as when it is closed in the game); its materials go to the second screen's placing bar.
+    static object stuffDes;
+    static List<object[]> stuffOpts;   // { label, action, stuff def }
+
+    static void TakeStuffMenu()
+    {
+        stuffDes = null;
+        stuffOpts = null;
+        object des = SelectedDesignator();
+        Type tBuild = game.GetType("RimWorld.Designator_Build");
+        if (des == null || tBuild == null || !tBuild.IsInstanceOfType(des)) return;
+        object menu = TopFloatMenu();
+        IList options = menu != null ? tFloatMenu.GetField("options", All)?.GetValue(menu) as IList : null;
+        if (options == null || options.Count == 0) return;
+        var opts = new List<object[]>();
+        foreach (object o in options)
+        {
+            object def = o.GetType().GetField("shownItem", All)?.GetValue(o);
+            object action = o.GetType().GetField("action", All)?.GetValue(o);
+            if (def == null || action == null) return;   // not the materials menu
+            opts.Add(new[] { Label(def), action, def });
+        }
+        stuffDes = des;
+        stuffOpts = opts;
+        RemoveWindow(menu);
+    }
+
+    static void WriteStuff(Utf8JsonWriter w, object des)
+    {
+        if (stuffOpts == null || !ReferenceEquals(des, stuffDes)) return;
+        object cur = Mem(des, "StuffDef");
+        w.WriteStartArray("mats");
+        for (int i = 0; i < stuffOpts.Count; i++)
+        {
+            w.WriteStartObject();
+            w.WriteString("l", (string)stuffOpts[i][0]);
+            int ic = IconId(Mem(stuffOpts[i][2], "uiIcon"));
+            if (ic >= 0) w.WriteNumber("ic", ic);
+            if (ReferenceEquals(stuffOpts[i][2], cur)) w.WriteBoolean("on", true);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
+    static void PickStuff(int i)
+    {
+        if (stuffOpts == null || i < 0 || i >= stuffOpts.Count) return;
+        if (!ReferenceEquals(SelectedDesignator(), stuffDes)) return;
+        (stuffOpts[i][1] as Delegate)?.DynamicInvoke();
     }
 
     // Q / E as in the game: the rotation a building is placed with (Rot4: 0..3, clockwise).
