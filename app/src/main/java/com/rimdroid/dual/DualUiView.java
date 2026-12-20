@@ -497,9 +497,10 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         deselect.setOnClickListener(v -> command("deselect", null, 0));
         top.addView(deselect, new LayoutParams(dp(44), dp(44)));
         margin(deselect, dp(4), 0, 0, 0);
-        TextView gear = button("⚙", 18);
+        TextView gear = button("Options", 13);
+        gear.setPadding(dp(12), 0, dp(12), 0);
         gear.setOnClickListener(v -> settingsPanel.setVisibility(settingsPanel.getVisibility() == VISIBLE ? GONE : VISIBLE));
-        top.addView(gear, new LayoutParams(dp(44), dp(44)));
+        top.addView(gear, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
         margin(gear, dp(4), 0, 0, 0);
         TextView pad2 = button("Touchpad", 13);
         pad2.setOnClickListener(v -> { if (onTouchpad != null) onTouchpad.run(); });
@@ -729,8 +730,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         JSONObject sel = s != null ? s.optJSONObject("sel") : null;
         int count = sel != null ? sel.optInt("count") : 0;
         selLabel.setText(count > 0 ? sel.optString("label") : "");
-        selLabel.setVisibility(count > 0 ? VISIBLE : GONE);
-        deselect.setVisibility(count > 0 ? VISIBLE : INVISIBLE);
+        deselect.setVisibility(count > 0 ? VISIBLE : GONE);
         boolean pawn = sel != null && sel.optBoolean("pawn");
         // Something newly selected (on the map, with X ...): the Architect or a tab open down here
         // closes, so the selection's view shows.
@@ -753,7 +753,10 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         infoButton.setBackground(rounded(INFO.equals(panelMode) ? ACTIVE : BUTTON, dp(6)));
         String info = sel != null ? sel.optString("info", "") : "";
         selInfo.setText(info);
-        selInfo.setVisibility(info.isEmpty() || rowMode ? GONE : VISIBLE);
+        // Name and summary only on the selection's own screen: a tab or the Architect gets the room.
+        boolean tabOpen = archMode || panelMode != null;
+        selLabel.setVisibility(count > 0 && !tabOpen ? VISIBLE : GONE);
+        selInfo.setVisibility(info.isEmpty() || rowMode || tabOpen ? GONE : VISIBLE);
 
         renderGizmos(s != null && inGame ? s.optJSONArray("gizmos") : null);
         renderTabs(s != null && inGame ? s.optJSONArray("tabs") : null);

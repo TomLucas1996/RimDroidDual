@@ -103,7 +103,8 @@ internal static partial class DualBridge
         {
             Type genDate = game.GetType("RimWorld.GenDate") ?? game.GetType("Verse.GenDate");
             object tm = Get(pTickManager, null);
-            object ticksAbs = Mem(tm, "TicksAbs");
+            object ticks = Mem(tm, "TicksAbs");
+            object ticksAbs = ticks != null ? (object)Convert.ToInt64(ticks) : null;   // int; GenDate takes long
             object tile = Mem(map, "Tile");
             object longLat = null;
             try

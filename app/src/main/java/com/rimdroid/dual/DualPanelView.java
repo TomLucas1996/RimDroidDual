@@ -719,9 +719,7 @@ final class DualPanelView extends FrameLayout {
     // ------------------------------------------------------------------ colonist info
 
     private void renderInfo(JSONObject p) {
-        TextView title = text(p.optString("title"), 16, TEXT);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        content.addView(title);
+        // No title: the name stands right above (the selection's row).
         JSONArray sections = p.optJSONArray("sections");
         if (sections == null || sections.length() == 0) return;
         JSONObject shown = null;

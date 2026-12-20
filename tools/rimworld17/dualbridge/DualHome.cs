@@ -82,7 +82,8 @@ internal static partial class DualBridge
     static void WriteReadouts(Utf8JsonWriter w, object map)
     {
         object tm = Get(pTickManager, null);
-        object ticksAbs = Mem(tm, "TicksAbs");
+        object ticks = Mem(tm, "TicksAbs");
+        object ticksAbs = ticks != null ? (object)Convert.ToInt64(ticks) : null;   // int; GenDate takes long
         object tile = Mem(map, "Tile");
         object grid = FindProp("WorldGrid");
         object longLat = grid != null && tile != null ? InvokeOpt(grid, grid.GetType(), "LongLatOf", tile) : null;
