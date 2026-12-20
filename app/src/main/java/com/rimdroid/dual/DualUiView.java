@@ -865,12 +865,12 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
                 chip.setGravity(Gravity.CENTER_VERTICAL);
                 chip.setPadding(dp(6), 0, dp(10), 0);
                 chip.setBackground(rounded(m.optBoolean("on") ? ACTIVE : BUTTON, dp(6)));
-                int ic = m.optInt("ic", -1);
-                if (ic >= 0 && !noIcon.contains(ic)) {
+                int mic = m.optInt("ic", -1);
+                if (mic >= 0 && !noIcon.contains(mic)) {
                     android.widget.ImageView iv = new android.widget.ImageView(getContext());
                     iv.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
                     chip.addView(iv, new LayoutParams(dp(30), dp(30)));
-                    bindIcon(iv, null, ic, 0);
+                    bindIcon(iv, null, mic, 0);
                 }
                 TextView t = text(m.optString("l"), 13, TEXT);
                 t.setSingleLine(true);
