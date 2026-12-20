@@ -110,15 +110,19 @@ final class DualPanelView extends FrameLayout {
         }
     }
 
+    /** Back to where they were, once laid out and before the first frame is drawn (no flicker). */
     private void restoreScrolls(java.util.List<int[]> saved) {
-        java.util.List<View> now = new java.util.ArrayList<>();
-        findScrolls(content, now);
-        for (int i = 0; i < now.size() && i < saved.size(); i++) {
-            final View sv = now.get(i);
-            final int[] xy = saved.get(i);
-            sv.scrollTo(xy[0], xy[1]);
-            sv.post(() -> sv.scrollTo(xy[0], xy[1]));   // again once laid out (before, there is nothing to scroll)
-        }
+        final android.view.ViewTreeObserver vto = content.getViewTreeObserver();
+        vto.addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+            @Override public boolean onPreDraw() {
+                android.view.ViewTreeObserver o = content.getViewTreeObserver();
+                if (o.isAlive()) o.removeOnPreDrawListener(this);
+                java.util.List<View> now = new java.util.ArrayList<>();
+                findScrolls(content, now);
+                for (int i = 0; i < now.size() && i < saved.size(); i++) now.get(i).scrollTo(saved.get(i)[0], saved.get(i)[1]);
+                return true;
+            }
+        });
     }
 
     private static void findScrolls(View v, java.util.List<View> out) {
@@ -268,7 +272,7 @@ final class DualPanelView extends FrameLayout {
         // Background: how good the colonist is at it (the game's skill shading); the colour of the priority.
         int bg = v > 0 && v < PRIO_COLORS.length ? PRIO_COLORS[v] : blend(OFF, 0xFF3A4A5E, skill < 0 ? 0f : Math.min(1f, skill / 20f));
         t.setBackground(rounded(bg, dp(6)));
-        if (skill >= 0 && v == 0) { t.setText(String.valueOf(skill)); t.setTextColor(DIM); t.setTypeface(Typeface.DEFAULT); t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11); }
+        // Off: empty, as in the game (the shading shows the skill); a number would read as a priority.
         t.setOnClickListener(x -> {
             int next = prio ? (v == 0 ? 1 : v >= 4 ? 0 : v + 1) : (v == 0 ? 3 : 0);
             send(rowId, col, next, -1);
