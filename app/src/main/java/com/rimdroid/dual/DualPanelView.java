@@ -272,13 +272,29 @@ final class DualPanelView extends FrameLayout {
         // Background: how good the colonist is at it (the game's skill shading); the colour of the priority.
         int bg = v > 0 && v < PRIO_COLORS.length ? PRIO_COLORS[v] : blend(OFF, 0xFF3A4A5E, skill < 0 ? 0f : Math.min(1f, skill / 20f));
         t.setBackground(rounded(bg, dp(6)));
-        // Off: empty, as in the game (the shading shows the skill); a number would read as a priority.
         t.setOnClickListener(x -> {
             int next = prio ? (v == 0 ? 1 : v >= 4 ? 0 : v + 1) : (v == 0 ? 3 : 0);
             send(rowId, col, next, -1);
         });
         t.setOnLongClickListener(x -> { send(rowId, col, 0, -1); return true; });
-        return t;
+        if (skill < 0) return t;
+        // The skill level, small in the corner, red (0) to green (20).
+        android.widget.FrameLayout box = new android.widget.FrameLayout(getContext());
+        box.addView(t, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        TextView sk = new TextView(getContext());
+        sk.setText(String.valueOf(skill));
+        sk.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+        sk.setTypeface(Typeface.DEFAULT_BOLD);
+        float f = Math.max(0f, Math.min(1f, skill / 20f));
+        sk.setTextColor(android.graphics.Color.HSVToColor(new float[] { 120f * f, 0.75f, 1f }));
+        sk.setShadowLayer(2f, 0f, 0f, 0xFF000000);
+        sk.setClickable(false);
+        sk.setFocusable(false);
+        android.widget.FrameLayout.LayoutParams sl = new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.END);
+        sl.setMargins(0, 0, dp(4), dp(1));
+        box.addView(sk, sl);
+        return box;
     }
 
     @SuppressLint("ClickableViewAccessibility")
