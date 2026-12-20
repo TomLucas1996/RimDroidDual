@@ -458,24 +458,28 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         String[] speedLabels = { "❚❚", "▶", "▶▶", "▶▶▶" };
         for (int i = 0; i < speedLabels.length; i++) {
             final int speed = i;
-            TextView b = button(speedLabels[i], 15);
+            TextView b = button(speedLabels[i], 13);
+            b.setSingleLine(true);
+            b.setPadding(0, 0, 0, 0);
             b.setOnClickListener(v -> {
                 if (speed == 0) command("pause", null, 0);
                 else command("speed", "v", speed);
             });
-            speedRow.addView(b, new LayoutParams(dp(48), dp(44)));
+            speedRow.addView(b, new LayoutParams(0, dp(44), 1f));
             margin(b, 0, 0, dp(4), 0);
         }
-        top.addView(speedRow);
+        // The speed and view buttons share what the row leaves free (less while Info and ✕ show).
+        top.addView(speedRow, new LayoutParams(0, dp(44), 4f));
         // Messages (orange while some are unread), weather & date, the map overlays: views of what
         // the top screen hides.
         String[][] views = { { MSGS, "✉" }, { WEATHER, "☀" }, { OVERLAYS, "▦" } };
         viewButtons = new TextView[views.length];
         for (int i = 0; i < views.length; i++) {
             final String id = views[i][0];
-            TextView b = button(views[i][1], 18);
+            TextView b = button("", 18);
+            b.setForeground(new Glyph(i, dp(1)));
             b.setOnClickListener(v -> setPanelMode(id.equals(panelMode) ? null : id));
-            top.addView(b, new LayoutParams(dp(44), dp(44)));
+            top.addView(b, new LayoutParams(0, dp(44), 1f));
             margin(b, i == 0 ? dp(6) : dp(4), 0, 0, 0);
             viewButtons[i] = b;
         }
@@ -484,7 +488,7 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         selLabel.setMaxLines(2);
         selLabel.setEllipsize(TextUtils.TruncateAt.END);
         selLabel.setPadding(dp(4), dp(6), dp(4), 0);
-        top.addView(new View(context), new LayoutParams(0, 1, 1f));   // the name has its own row below
+        // (the name has its own row below)
         infoButton = button("Info", 13);
         infoButton.setOnClickListener(v -> setPanelMode(INFO.equals(panelMode) ? null : INFO));
         top.addView(infoButton, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
@@ -1145,6 +1149,60 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     }
 
     /** Children left to right, wrapping into rows (all children the same size in stage 1). */
+    /** The top row's view icons, drawn (the device font lacks ✉ and ▦): 0 messages, 1 weather, 2 overlays. */
+    static final class Glyph extends android.graphics.drawable.Drawable {
+        private final int kind;
+        private final float u;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        Glyph(int kind, float unit) {
+            this.kind = kind;
+            this.u = unit;
+            paint.setColor(TEXT);
+            paint.setStrokeWidth(1.8f * unit);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+        }
+
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            float cx = b.exactCenterX(), cy = b.exactCenterY();
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            if (kind == 0) {            // envelope
+                float w = 9 * u, h = 6.5f * u;
+                c.drawRoundRect(cx - w, cy - h, cx + w, cy + h, 1.5f * u, 1.5f * u, paint);
+                android.graphics.Path p = new android.graphics.Path();
+                p.moveTo(cx - w + u, cy - h + u);
+                p.lineTo(cx, cy + 0.5f * u);
+                p.lineTo(cx + w - u, cy - h + u);
+                c.drawPath(p, paint);
+            } else if (kind == 1) {     // sun
+                paint.setStyle(android.graphics.Paint.Style.FILL);
+                c.drawCircle(cx, cy, 4.2f * u, paint);
+                for (int i = 0; i < 8; i++) {
+                    double a = i * Math.PI / 4;
+                    float cs = (float) Math.cos(a), sn = (float) Math.sin(a);
+                    c.drawLine(cx + cs * 6.5f * u, cy + sn * 6.5f * u, cx + cs * 9.5f * u, cy + sn * 9.5f * u, paint);
+                }
+            } else {                    // stacked layers
+                for (int i = 0; i < 3; i++) {
+                    float y = cy - 5 * u + i * 5 * u;
+                    android.graphics.Path p = new android.graphics.Path();
+                    p.moveTo(cx - 9 * u, y);
+                    p.lineTo(cx, y - 4 * u);
+                    p.lineTo(cx + 9 * u, y);
+                    p.lineTo(cx, y + 4 * u);
+                    p.close();
+                    c.drawPath(p, paint);
+                }
+            }
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
     static final class FlowLayout extends ViewGroup {
         private final int gap;
 

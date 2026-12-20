@@ -101,8 +101,7 @@ internal static partial class DualBridge
         try
         {
             Type genDate = game.GetType("RimWorld.GenDate") ?? game.GetType("Verse.GenDate");
-            Type tFindT = game.GetType("Verse.Find");
-            object tm = tFindT?.GetProperty("TickManager", All)?.GetValue(null);
+            object tm = Get(pTickManager, null);
             object ticksAbs = Mem(tm, "TicksAbs");
             object tile = Mem(map, "Tile");
             object longLat = null;
