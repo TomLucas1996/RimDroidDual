@@ -85,7 +85,7 @@ public class GamepadHandler {
         /** Select the next colonist; false if not handled. */
         default boolean nextColonist() { return false; }
     }
-    private boolean aLatched, eA, eX, xOrders, eLT, eRT, eR3, r3Orders;
+    private boolean aLatched, aEnding, eA, eX, xOrders, eLT, eRT, eR3, r3Orders;
     private Actions actions;
     public void setActions(Actions a) { actions = a; }
 
@@ -120,7 +120,7 @@ public class GamepadHandler {
         dUp = dDown = dLeft = dRight = false;
         ePause = eSpeed1 = eSpeed2 = eSpeed3 = false;
         ePause2 = eBack = eMenu = eTab = false;
-        aLatched = eA = eX = xOrders = eLT = eRT = eR3 = r3Orders = false;
+        aLatched = aEnding = eA = eX = xOrders = eLT = eRT = eR3 = r3Orders = false;
         accelT = 0;
     }
 
@@ -234,13 +234,16 @@ public class GamepadHandler {
             boolean placing = actions != null && actions.placing();
             // A -> select / place. Placing walls, floors or zones: one press starts the drag, the next
             // ends it (no holding A while steering the cursor).
+            // The press that ends a drag only releases the button: held on, it would press it again in
+            // the same frame, and the game would see no release (nothing designated).
             if (aLatched && !placing) { aLatched = false; setHeld(Binding.MOUSE_LEFT, false); }
             if (bA && !eA) {
-                if (aLatched) { aLatched = false; setHeld(Binding.MOUSE_LEFT, false); }
+                if (aLatched) { aLatched = false; aEnding = true; setHeld(Binding.MOUSE_LEFT, false); }
                 else if (actions != null && actions.dragPlacing()) { aLatched = true; setHeld(Binding.MOUSE_LEFT, true); }
             }
+            if (!bA) aEnding = false;
             eA = bA;
-            if (!aLatched) setHeld(Binding.MOUSE_LEFT, bA);
+            if (!aLatched && !aEnding) setHeld(Binding.MOUSE_LEFT, bA);
             // X -> the next colonist (without the second screen's UI: a right click);
             // R3 -> orders (right click)
             if (bX && !eX) xOrders = actions == null || !actions.nextColonist();
