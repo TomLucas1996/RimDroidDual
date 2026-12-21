@@ -421,7 +421,9 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
     private final View gizmoScroll;
     private LinearLayout pawnBox, gizmoRow;
     private FrameLayout infoHost, middle;
-    private boolean pawnMode, storeMode, rowMode;
+    private boolean pawnMode, storeMode, billsMode, rowMode;
+    private DualBillsView billsView;
+    private String lastBillsKey;
     private String lastSelKey;
     private DualStorageView storeView;
     private String requestedPanel;
@@ -646,6 +648,9 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         storeView = new DualStorageView(context, client);   // a stockpile, a shelf: what it stores
         storeView.setVisibility(GONE);
         infoHost.addView(storeView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        billsView = new DualBillsView(context, client, (iv, id, tint) -> bindIcon(iv, null, id, tint));   // a work table's bills
+        billsView.setVisibility(GONE);
+        infoHost.addView(billsView, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         pawnBox.setVisibility(GONE);
         this.middle = middle;
         middle.addView(pawnBox, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -745,7 +750,13 @@ public final class DualUiView extends LinearLayout implements DualUiClient.Liste
         JSONObject store = inGame && count == 1 && sel != null ? s.optJSONObject("store") : null;
         boolean wasStore = storeMode;
         storeMode = !pawnMode && store != null && !archMode && panelMode == null;
-        rowMode = pawnMode || storeMode;
+        JSONObject bills = inGame && count == 1 && sel != null ? s.optJSONObject("bills") : null;
+        billsMode = !pawnMode && !storeMode && bills != null && !archMode && panelMode == null;
+        rowMode = pawnMode || storeMode || billsMode;
+        if (billsMode && !selKey.equals(lastBillsKey)) billsView.reset();
+        lastBillsKey = billsMode ? selKey : null;
+        if (billsMode) billsView.render(bills);
+        billsView.setVisibility(billsMode ? VISIBLE : GONE);
         if (storeMode && !wasStore) storeView.reset();
         if (storeMode) storeView.render(store);
         storeView.setVisibility(storeMode ? VISIBLE : GONE);
