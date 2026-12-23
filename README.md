@@ -9,6 +9,11 @@ the **AYN Thor** and **RimWorld 1.7**.
 [![Report a problem](https://img.shields.io/badge/Report_a_problem-6E7681?style=for-the-badge&logo=github&logoColor=white)](https://github.com/TomLucas1996/RimDroidDual/issues)
 [![Donate](https://img.shields.io/badge/Donate-0070BA?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/TomLucas96)
 
+<p align="center">
+  <img src="docs/images/building.gif" width="600" alt="Choosing a wall on the bottom screen and placing it on the top screen"><br>
+  <em>Pick on the bottom screen, build on the top screen.</em>
+</p>
+
 > [!IMPORTANT]
 > The game itself is **not included**. You need your own copy of RimWorld on Steam or GOG; the app can
 > download it from your account.
@@ -31,6 +36,11 @@ Step by step, with GOG and help for common problems: **[Setup guide](docs/SETUP.
 
 ## What the bottom screen shows
 
+<p align="center">
+  <img src="docs/images/tabs.gif" width="480" alt="A tour through all tabs on the bottom screen"><br>
+  <em>All tabs, from Architect to the world map.</em>
+</p>
+
 - **Top row:** game speed, pause, messages (orange while unread), weather & date, map overlays, Options, Esc (game menu)
 - **Tabs:** Architect, Work, Schedule, Assign, Animals, Research, Wildlife, Quests, Factions, History
 - **Architect:** categories with the game's own icons (most used first: Orders, Zones, Structure,
@@ -46,6 +56,18 @@ Step by step, with GOG and help for common problems: **[Setup guide](docs/SETUP.
 - **Float menus and dialogs** (right-click options, events, quests) as lists
 - **Overview** when nothing is selected: date and weather, letters, alerts, messages, resources
 - **Game menu:** resume, save, load, options, quit
+
+### In action
+
+<p align="center">
+  <img src="docs/images/storage.gif" width="480" alt="Turning off food in one stockpile, then colonists carry it to another"><br>
+  <em>Stockpile settings: forbid food in one stockpile, and the colonists carry it to the other.</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/draft.gif" width="480" alt="Drafting a colonist and equipping a rifle"><br>
+  <em>Draft a colonist and give orders from the bottom screen.</em>
+</p>
 
 ## Top screen
 
