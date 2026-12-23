@@ -32,9 +32,9 @@ public final class ReportSummary {
     /** Only the end of each log is read: failures are at the end, and logs can be huge. */
     private static final int TAIL_BYTES = 2 * 1024 * 1024;
 
-    /** SHA-256 of the release signing certificate (projects_keys/udarmolota_release.p12). */
+    /** SHA-256 of the release signing certificate (RimDroid Dual's own key). */
     private static final String RELEASE_CERT_SHA256 =
-            "F85A437A5090FB84B9EB2A4CBFF5ABC07E4D3BA2D5C4BE0259636F3A624ED2C6";
+            "844CF708BDEFDCE7D3284338A56DA7CFDFDF6343D7E345C0EA56C09702EDB457";
 
     private ReportSummary() {}
 
