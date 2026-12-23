@@ -23,7 +23,7 @@ From nothing to playing RimWorld on two screens. No PC and no technical knowledg
 ### From Steam
 
 1. Open **RimDroid Dual** and tap **Game** at the bottom.
-2. Choose **RimWorld 1.7** and leave **Latest build compatible with RimDroid** ticked.
+2. **RimWorld 1.7** is already chosen.
 3. Tick the DLC you own, if you want to play with them.
 4. Sign in with your Steam account. Approve the sign-in in the Steam app on your phone, or enter the Steam Guard code. Your login goes to Steam and is not stored.
 5. Tap **Download**. If Android asks for **All files access**, allow it: the game is saved in the folder `Download/RimDroid`.
@@ -35,7 +35,7 @@ If the download stops, start it again. It continues where it left off.
 
 1. Open the side menu (☰) and tap **Sign in to GOG**.
 2. Sign in with your GOG email and password, then tap **Check library**.
-3. Download RimWorld, then tap **Create an instance**. Make sure it is version **1.7**: older versions run without the bottom-screen interface.
+3. Download RimWorld, then tap **Create an instance**. It has to be version **1.7**: older versions do not run in this app.
 
 ## 3. Play
 

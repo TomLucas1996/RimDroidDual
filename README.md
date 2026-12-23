@@ -20,7 +20,7 @@ the **AYN Thor** and **RimWorld 1.7**.
 
 > [!NOTE]
 > Built and tested on an AYN Thor with RimWorld 1.7.5. Other dual-screen Android devices may work but
-> are untested. RimWorld 1.5 and 1.6 start as in RimDroid, without the new bottom-screen interface.
+> are untested. Only RimWorld **1.7** is supported, not 1.5 or 1.6.
 >
 > So far I have only tested the **base game**. I don't own any of the expansions (DLC) yet, so I can't say
 > how well they work. If you try one, please [tell me how it went](https://github.com/TomLucas1996/RimDroidDual/issues).
@@ -131,7 +131,10 @@ As RimDroid: the GitHub Actions workflow builds the APK, the bridge included
 
 - [RimDroid](https://github.com/udarmolota/RimDroid) by udarmolota: the launcher this fork is built
   on, and all of its third-party sources (listed in its README and in [NOTICE](NOTICE)).
-- RimWorld is © Ludeon Studios. This project is not affiliated with or endorsed by Ludeon Studios;
-  you need your own copy of the game.
+- You need your own copy of RimWorld. No game files are included.
+
+> Portions of the materials used to create this content / mod are trademarks and / or copyrighted works of
+> Ludeon Studios Inc. All rights reserved by Ludeon. This content / mod is not official and is not endorsed
+> by Ludeon.
 
 GPL-3.0, as RimDroid: see [LICENSE](LICENSE).
