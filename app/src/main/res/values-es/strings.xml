@@ -565,4 +565,7 @@ En la nube: %2$s
     <string name="mods_update_current_one">Este mod está al día.</string>
     <string name="mods_update_found">Actualizaciones para %1$d mod(s)</string>
     <string name="mods_update_download">Descargar</string>
+    <string name="needs_17_title">Se necesita RimWorld 1.7</string>
+    <string name="needs_17_start">RimDroid Dual solo funciona con RimWorld 1.7.</string>
+    <string name="needs_17_install">Esto no es RimWorld 1.7. RimDroid Dual solo funciona con la versión 1.7. No se instaló nada.</string>
 </resources>

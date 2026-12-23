@@ -384,8 +384,7 @@ public class DownloadFragment extends Fragment implements SteamDownloadState.Vie
 
     // ---- shared ----
     private SteamDownloadSpike.Version selectedVersion() {
-        return (rgVersion != null && rgVersion.getCheckedRadioButtonId() == R.id.rb_dl_17)
-                ? SteamDownloadSpike.Version.V1_7 : SteamDownloadSpike.Version.V1_6;
+        return SteamDownloadSpike.Version.V1_7;   // the only version RimDroid Dual runs
     }
 
     private boolean loginFilled() {

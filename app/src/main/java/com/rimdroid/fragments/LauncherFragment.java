@@ -552,36 +552,12 @@ public class LauncherFragment extends Fragment {
             return;
         }
 
-        // Native engine (experimental): Unity's Android player in its own process instead of box64.
-        // Preparing writes the data archive (first launch: a few seconds), so off the UI thread.
-        if (gi.settings().getEngine() == com.rimdroid.InstanceSettings.ENGINE_NATIVE
-                && com.rimdroid.game.NativeEngine.isSupported(gi)) {
-            android.content.Context app = requireContext().getApplicationContext();
-            appendLog("Starting the native engine...");
-            new Thread(() -> {
-                try {
-                    if (gi.settings().isTexCache()) buildTextureCache(gi);
-                    app.startActivity(com.rimdroid.game.NativeEngine.prepare(app, gi));
-                } catch (java.io.IOException | RuntimeException e) {
-                    Log.e(TAG, "Native engine launch failed", e);
-                    appendLog(app.getString(R.string.native_engine_failed, e.getMessage()));
-                }
-            }).start();
-            return;
-        }
-
-        android.content.Intent gameIntent = new android.content.Intent(requireContext(), GameActivity.class);
-        gameIntent.putExtra(GameActivity.EXTRA_INSTANCE_NAME, gi.getName());   // per-instance scale + controls
-        requireContext().startActivity(gameIntent);
-
-        new Thread(() -> {
-            try {
-                GameLauncher.launch(gi);
-            } catch (ErrnoException e) {
-                Log.e(TAG, "Launch failed", e);
-                appendLog("ERROR: " + e.getMessage());
-            }
-        }).start();
+        // RimDroid Dual carries no engine for RimWorld 1.5 and 1.6.
+        new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.needs_17_title)
+                .setMessage(R.string.needs_17_start)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
     }
 
     // ---- Install from ZIP ---------------------------------------------------

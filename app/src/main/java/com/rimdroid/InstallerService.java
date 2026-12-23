@@ -260,9 +260,8 @@ public class InstallerService extends Service {
             // RimWorldLinux binary somewhere. Otherwise we'd extract a non-RimWorld archive and leave
             // an orphaned instance folder that the launcher silently hides (fails isInstalled()).
             broadcastProgress("Checking archive...");
-            if (!zipContainsEntry(zipFile, C.files.RIMWORLD_BIN) && !zipContainsEntry(zipFile, WAYLITH_MARKER)) {
-                throw new Exception("RimWorldLinux not found in the archive — this doesn't look like a "
-                        + "RimWorld Linux build (nor a GOG installer). Nothing was installed.");
+            if (!zipContainsEntry(zipFile, WAYLITH_MARKER)) {
+                throw new Exception(getString(R.string.needs_17_install));
             }
             instanceDir.mkdirs();
             broadcastProgress("Extracting instance...");
@@ -275,14 +274,14 @@ public class InstallerService extends Service {
         // extraction, delete the whole instance dir — never leave an orphaned, hidden instance.
         // (GOG extraction already lands RimWorldLinux at the root, so this is a no-op there.)
         // RimWorld 1.7 has no RimWorldLinux: its marker is RimWorld.runtimeconfig.json (Waylith on .NET).
-        String marker = findFile(instanceDir, C.files.RIMWORLD_BIN) == null
-                && findFile(instanceDir, WAYLITH_MARKER) != null ? WAYLITH_MARKER : C.files.RIMWORLD_BIN;
+        // RimDroid Dual runs 1.7 only.
+        String marker = WAYLITH_MARKER;
         File bin = new File(instanceDir, marker);
         if (!bin.exists()) {
             File found = findFile(instanceDir, marker);
             if (found == null) {
                 deleteDir(instanceDir);
-                throw new Exception("RimWorldLinux not found after extraction — nothing was installed.");
+                throw new Exception(getString(R.string.needs_17_install));
             }
             File gameRoot = found.getParentFile();
             if (gameRoot != null && !gameRoot.equals(instanceDir)) {
@@ -291,7 +290,6 @@ public class InstallerService extends Service {
             }
             bin = new File(instanceDir, marker);
         }
-        if (marker.equals(C.files.RIMWORLD_BIN)) bin.setExecutable(true);
 
         // Expansion installers handed over with the game (the GOG downloader sends every expansion
         // already on the phone). Their payload is game-relative — Data/<Expansion> — so they go into

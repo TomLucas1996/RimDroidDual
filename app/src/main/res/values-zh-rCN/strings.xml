@@ -571,4 +571,7 @@
     <string name="mods_update_current_one">此模组已是最新版本。</string>
     <string name="mods_update_found">%1$d 个模组有更新</string>
     <string name="mods_update_download">下载</string>
+    <string name="needs_17_title">需要 RimWorld 1.7</string>
+    <string name="needs_17_start">RimDroid Dual 仅支持 RimWorld 1.7。</string>
+    <string name="needs_17_install">这不是 RimWorld 1.7。RimDroid Dual 仅支持 1.7 版本。未安装任何内容。</string>
 </resources>

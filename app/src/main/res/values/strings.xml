@@ -593,4 +593,7 @@ In the cloud: %2$s
     <string name="mods_update_current_one">This mod is up to date.</string>
     <string name="mods_update_found">Updates for %1$d mod(s)</string>
     <string name="mods_update_download">Download</string>
+    <string name="needs_17_title">RimWorld 1.7 needed</string>
+    <string name="needs_17_start">RimDroid Dual runs RimWorld 1.7 only. You can still export this game\'s saves under Import → Saves.</string>
+    <string name="needs_17_install">This is not RimWorld 1.7. RimDroid Dual runs version 1.7 only. Nothing was installed.</string>
 </resources>

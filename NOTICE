@@ -139,18 +139,6 @@ Mono (Unity fork)      MIT License          Copyright (c) .NET Foundation and Co
 libsteam_api.so        RimDroid original work (GPL-3.0): an ARM64 stub that only exports the
 (arm64 stub)           Steamworks function names and returns 0; contains no Valve code.
 
---- Proprietary runtime components ---
-
-FMOD Engine runtimes   FMOD EULA            Copyright (c) Firelight Technologies Pty Ltd.
-Versions: 2.02.06, 2.02.24, and 2.03.09
-Used by RimDroid's on-device audio decoding path.
-Audio engine: FMOD by Firelight Technologies Pty Ltd.
-https://www.fmod.com/legal
-
-Steamworks API runtime (libsteam_api.so)
-Copyright (c) Valve Corporation.
-Valve proprietary software; not covered by RimDroid's GPL-3.0 license.
-
 --- Java / Gradle dependencies ---
 
 AndroidX libraries     Apache License 2.0   Copyright (c) The Android Open Source Project

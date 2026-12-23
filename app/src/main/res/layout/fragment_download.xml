@@ -111,13 +111,13 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/download_version_16"
-                    android:checked="true" />
+                    android:visibility="gone" />
                 <RadioButton
                     android:id="@+id/rb_dl_17"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="16dp"
-                    android:text="@string/download_version_17" />
+                    android:text="@string/download_version_17"
+                    android:checked="true" />
             </RadioGroup>
             <!-- Where 1.7 comes from (shown while 1.7 is picked). -->
             <TextView
@@ -126,8 +126,7 @@
                 android:layout_height="wrap_content"
                 android:text="@string/download_version_17_note"
                 android:textAppearance="?attr/textAppearanceBodySmall"
-                android:layout_marginTop="4dp"
-                android:visibility="gone" />
+                android:layout_marginTop="4dp" />
             <!-- On: the latest 1.7 build known to work in RimDroid; off: Steam's newest. Never shown since
                  1.7 left beta (2026-12-03): DownloadFragment no longer reveals it, so it stays off. -->
             <CheckBox

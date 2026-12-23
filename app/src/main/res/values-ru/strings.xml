@@ -567,4 +567,7 @@
     <string name="mods_update_current_one">Мод актуален.</string>
     <string name="mods_update_found">Обновления для модов: %1$d</string>
     <string name="mods_update_download">Скачать</string>
+    <string name="needs_17_title">Нужна RimWorld 1.7</string>
+    <string name="needs_17_start">RimDroid Dual работает только с RimWorld 1.7.</string>
+    <string name="needs_17_install">Это не RimWorld 1.7. RimDroid Dual работает только с версией 1.7. Ничего не установлено.</string>
 </resources>
