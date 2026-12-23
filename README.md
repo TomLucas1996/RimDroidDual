@@ -68,8 +68,8 @@ Step by step, with GOG and help for common problems: **[Setup guide](docs/SETUP.
 </p>
 
 <p align="center">
-  <img src="docs/images/draft.gif" width="480" alt="Drafting a colonist and equipping a rifle"><br>
-  <em>Draft a colonist and give orders from the bottom screen.</em>
+  <img src="docs/images/colonist.gif" width="480" alt="Giving a colonist orders, swapping the weapon and looking through their info"><br>
+  <em>Give a colonist orders, swap weapons, and check health, skills and needs.</em>
 </p>
 
 ## Top screen
