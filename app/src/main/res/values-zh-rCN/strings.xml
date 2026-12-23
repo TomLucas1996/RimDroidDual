@@ -110,16 +110,11 @@
     <!-- Drawer footer icon labels (accessibility) -->
     <string name="link_x">RimDroid 的 X</string>
     <string name="link_reddit">RimDroid 的 Reddit</string>
-    <string name="link_support">支持开发者</string>
     <string name="link_soon">即将推出</string>
-    <string name="nav_label_donate">捐助</string>
     <!-- Cross-promo dialog for the sibling launcher. -->
     <string name="zomdroid_dialog_message">Zomdroid 可以在 Android 上运行 Project Zomboid，方式和这个启动器运行 RimWorld 一样。同一作者，同一思路。\n\nhttps://github.com/udarmolota/Zomdroid/releases</string>
     <string name="bug_report_subject">RIMDROID REPORT %1$s</string>
     <string name="bug_report_body">你好，我要报告一个新问题。\n\n描述：\n\n\n---\n%1$s</string>
-    <!-- Support dialog (heart icon). ko-fi link is made clickable at runtime. -->
-    <string name="donate_title">支持开发</string>
-    <string name="donate_message">喜欢 RimDroid Dual？一杯咖啡（或一些 Claude token）能让项目继续：\nhttps://paypal.me/TomLucas96\n\n本应用基于 udarmolota 制作的 RimDroid：\nhttps://ko-fi.com/udarmolota\n\n谢谢！❤</string>
     <string name="on_screen_controls">屏幕控件</string>
     <string name="edit_controls">编辑屏幕控件</string>
     <string name="editor_bg_set">背景</string>

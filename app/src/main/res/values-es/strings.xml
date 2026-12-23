@@ -112,13 +112,9 @@ En la nube: %2$s
     <!-- Drawer footer icon labels (accessibility) -->
     <string name="link_x">RimDroid en X</string>
     <string name="link_reddit">RimDroid en Reddit</string>
-    <string name="link_support">Apoyar al desarrollador</string>
     <string name="link_soon">Próximamente</string>
     <string name="bug_report_subject">RIMDROID REPORT %1$s</string>
     <string name="bug_report_body">Hola, tengo un nuevo reporte de error.\n\nDescripción: \n\n\n---\n%1$s</string>
-    <!-- Support dialog (heart icon). ko-fi link is made clickable at runtime. -->
-    <string name="donate_title">Apoyar el desarrollo</string>
-    <string name="donate_message">¿Te gusta RimDroid Dual? Un café (o unos tokens de Claude) ayuda a que siga adelante:\nhttps://paypal.me/TomLucas96\n\nRimDroid, la base de esta app, es obra de udarmolota:\nhttps://ko-fi.com/udarmolota\n\n¡Gracias! ❤</string>
     <string name="on_screen_controls">Controles en pantalla</string>
     <string name="edit_controls">Editar controles en pantalla</string>
     <string name="editor_bg_set">Fondo</string>
@@ -267,7 +263,6 @@ En la nube: %2$s
     <string name="gog_item_dlc">DLC · %1$s</string>
     <string name="new_instance_with_dlc">%1$s\n+ DLC: %2$d</string>
 
-    <string name="nav_label_donate">Donar</string>
     <string name="zomdroid_dialog_message">Zomdroid ejecuta Project Zomboid en Android, igual que este launcher ejecuta RimWorld. Mismo autor, mismo enfoque.\n\nhttps://github.com/udarmolota/Zomdroid/releases</string>
     <string name="download_manifest_hint">Avanzado: ID de manifiesto — vacío = la compilación predeterminada de la versión elegida</string>
     <string name="download_start">Descargar</string>

@@ -116,14 +116,10 @@
     <string name="launcher_empty_guide">Чтобы начать играть, создайте инстанс — установленную копию RimWorld. Добавьте в лаунчер файлы игры кнопкой + вверху или скачайте игру прямо из Steam или GOG кнопками ниже. Из Steam инстанс создастся сам, из GOG — кнопкой «Создать инстанс».</string>
     <string name="link_x">RimDroid в X</string>
     <string name="link_reddit">RimDroid на Reddit</string>
-    <string name="link_support">Поддержать разработчика</string>
     <string name="link_soon">Скоро</string>
-    <string name="nav_label_donate">Донат</string>
     <string name="zomdroid_dialog_message">Zomdroid запускает Project Zomboid на Android — так же, как этот лаунчер запускает RimWorld. Тот же автор, тот же подход.\n\nhttps://github.com/udarmolota/Zomdroid/releases</string>
     <string name="bug_report_subject">RIMDROID REPORT %1$s</string>
     <string name="bug_report_body">Hi, I have a new bug report.\n\nDescription: \n\n\n---\n%1$s</string>
-    <string name="donate_title">Поддержать разработку</string>
-    <string name="donate_message">Нравится RimDroid Dual? Чашка кофе (или немного токенов Claude) помогает проекту:\nhttps://paypal.me/TomLucas96\n\nRimDroid, на котором основано приложение, делает udarmolota:\nhttps://ko-fi.com/udarmolota\n\nСпасибо! ❤</string>
     <string name="on_screen_controls">Экранное управление</string>
     <string name="edit_controls">Редактировать экранные кнопки</string>
     <string name="editor_bg_set">Фон</string>
