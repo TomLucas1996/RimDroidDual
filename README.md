@@ -4,7 +4,10 @@
 the way, and its whole interface sits on the bottom screen, made for touch and controller. Built for
 the **AYN Thor** and **RimWorld 1.7**.
 
-### ➡️ [Download the app](https://github.com/TomLucas1996/RimDroidDual/releases) · 📖 [Setup guide for beginners](docs/SETUP.md) · 🐞 [Report a problem](https://github.com/TomLucas1996/RimDroidDual/issues) · ☕ [Donate](https://paypal.me/TomLucas96)
+[![Download the app](https://img.shields.io/badge/Download_the_app-2EA043?style=for-the-badge&logo=android&logoColor=white)](https://github.com/TomLucas1996/RimDroidDual/releases/latest)
+[![Setup guide](https://img.shields.io/badge/Setup_guide-1F6FEB?style=for-the-badge&logo=readthedocs&logoColor=white)](docs/SETUP.md)
+[![Report a problem](https://img.shields.io/badge/Report_a_problem-6E7681?style=for-the-badge&logo=github&logoColor=white)](https://github.com/TomLucas1996/RimDroidDual/issues)
+[![Donate](https://img.shields.io/badge/Donate-0070BA?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/TomLucas96)
 
 > [!IMPORTANT]
 > The game itself is **not included**. You need your own copy of RimWorld on Steam or GOG; the app can
@@ -20,7 +23,7 @@ This fork adds the second screen. It installs next to RimDroid, with its own gam
 
 ## Quick start
 
-1. Download the `.apk` file from [Releases](https://github.com/TomLucas1996/RimDroidDual/releases) on your device and open it to install.
+1. Download the `.apk` file from the [newest release](https://github.com/TomLucas1996/RimDroidDual/releases/latest) on your device and open it to install.
 2. In the app, tap **Game**, choose **RimWorld 1.7**, sign in to Steam and tap **Download**.
 3. Tap **Create an instance**, then **▶** on its card.
 
@@ -47,7 +50,7 @@ Step by step, with GOG and help for common problems: **[Setup guide](docs/SETUP.
 ## Top screen
 
 Each part of the game's UI on the top screen can be hidden (Options on the bottom screen, all hidden by
-default): menu bar, letters, alerts, resources, learning helper, and time / weather / map info.
+default): menu bar, letters, alerts, messages, resources, learning helper, and time / weather / map info.
 The closest camera zoom can be set there too.
 
 ## Controller (classic layout)

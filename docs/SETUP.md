@@ -11,8 +11,8 @@ From nothing to playing RimWorld on two screens. No PC and no technical knowledg
 
 ## 1. Install the app
 
-1. On your handheld, open the [Releases page](https://github.com/TomLucas1996/RimDroidDual/releases) in the browser.
-2. Under the newest version, open **Assets** and tap the file ending in **`.apk`**.
+1. On your handheld, open the [newest release](https://github.com/TomLucas1996/RimDroidDual/releases/latest) in the browser.
+2. Open **Assets** at the bottom of the page and tap the file ending in **`.apk`**.
 3. Open the downloaded file.
 4. Android asks whether your browser may install apps. Allow it, go back and tap **Install**. Android asks this for every app that does not come from the Play Store.
 
