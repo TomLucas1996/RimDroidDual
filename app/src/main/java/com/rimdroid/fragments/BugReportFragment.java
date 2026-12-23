@@ -21,7 +21,6 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 
 import com.rimdroid.BuildConfig;
@@ -30,8 +29,6 @@ import com.rimdroid.R;
 import com.rimdroid.game.GameInstance;
 import com.rimdroid.game.GameInstanceManager;
 
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -40,11 +37,9 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * "Report a bug" as one screen (as in Zomdroid, 2026-11; it used to fire the mail intent straight
- * from the drawer, and "Export logs" was a second drawer item). One instance picker, then two ways
- * to send the same log bundle ({@link LogExporter}): by email - the list shows mail apps only, the
- * old share sheet offered every app that takes a file and players picked Reddit or Telegram - or
- * saved to a file, for devices with no mail app (handhelds), with the address to send it to.
+ * "Report a bug" as one screen: one instance picker, the log bundle ({@link LogExporter}) saved to a
+ * file, and a new issue in RimDroid Dual's GitHub repository to attach it to. (RimDroid sends its
+ * reports by email to its author; this fork's problems are not theirs.)
  */
 public class BugReportFragment extends Fragment {
 
@@ -70,10 +65,10 @@ public class BugReportFragment extends Fragment {
         btnEmail = v.findViewById(R.id.btn_bug_report_email);
         btnSave = v.findViewById(R.id.btn_bug_report_save);
         TextView address = v.findViewById(R.id.tv_bug_report_address);
-        address.setText(getString(R.string.bug_report_email));
+        address.setText(getString(R.string.bug_report_url));
         v.findViewById(R.id.btn_bug_report_copy).setOnClickListener(x -> {
             ClipboardManager cm = (ClipboardManager) requireContext().getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("email", getString(R.string.bug_report_email)));
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("url", getString(R.string.bug_report_url)));
             Toast.makeText(requireContext(), R.string.bug_report_copied, Toast.LENGTH_SHORT).show();
         });
 
@@ -94,7 +89,7 @@ public class BugReportFragment extends Fragment {
             @Override public void onItemSelected(AdapterView<?> p, View view, int pos, long id) { updateButtons(); }
             @Override public void onNothingSelected(AdapterView<?> p) { updateButtons(); }
         });
-        btnEmail.setOnClickListener(x -> sendByEmail());
+        btnEmail.setOnClickListener(x -> openIssue());
         btnSave.setOnClickListener(x -> saveLauncher.launch("rimdroid_report_" + timestamp() + ".zip"));
         updateButtons();
     }
@@ -123,123 +118,26 @@ public class BugReportFragment extends Fragment {
     private static String device(@Nullable GameInstance instance) {
         return "Device: " + Build.MANUFACTURER + " " + Build.MODEL
                 + "\nAndroid: " + Build.VERSION.RELEASE
-                + "\nRimDroid: " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"
+                + "\nRimDroid Dual: " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")"
                 + (instance != null ? "\nInstance: " + instance.getName() : "");
     }
 
-    // ---- by email ----
+    // ---- on GitHub ----
 
-    private void sendByEmail() {
-        GameInstance instance = selected();
-        Context app = requireContext().getApplicationContext();
-        String stamp = timestamp();
-        if (instance == null) { startEmail(null, null); return; }
-        Toast.makeText(app, R.string.bug_report_preparing, Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            Uri attach = null;
-            try {
-                // Building the zip can read multi-MB game logs, so it runs off the UI thread.
-                File dir = new File(app.getCacheDir(), "reports");
-                if (dir.isDirectory() || dir.mkdirs()) {
-                    File zip = new File(dir, "rimdroid_report_" + stamp + ".zip");
-                    try (OutputStream out = new FileOutputStream(zip)) {
-                        LogExporter.export(app, instance, out);
-                    }
-                    if (zip.length() > 0) attach = FileProvider.getUriForFile(app, BuildConfig.APPLICATION_ID + ".fileprovider", zip);
-                }
-            } catch (Throwable t) {
-                attach = null;   // no logs: the text report still goes
-            }
-            final Uri fAttach = attach;
-            android.app.Activity act = getActivity();
-            if (act != null) act.runOnUiThread(() -> startEmail(instance, fAttach));
-        }, "bug-report").start();
-    }
-
-    private void startEmail(@Nullable GameInstance instance, @Nullable Uri attachment) {
-        if (!isAdded()) return;
-        String[] to = {getString(R.string.bug_report_email)};
-        String subject = getString(R.string.bug_report_subject,
+    /** A new issue in this fork's repository, title and device filled in; the logs are attached by hand. */
+    private void openIssue() {
+        String title = getString(R.string.bug_report_subject,
                 new SimpleDateFormat("ddMMyyyy", Locale.US).format(new Date()));
-        // Always English, whatever the launcher's language: it steers players to write the
-        // description in English too, so reports need no translating.
+        // Always English, whatever the launcher's language, so reports need no translating.
         android.content.res.Configuration en = new android.content.res.Configuration(getResources().getConfiguration());
         en.setLocale(Locale.ENGLISH);
-        String body = requireContext().createConfigurationContext(en).getString(R.string.bug_report_body, device(instance));
-        Intent i = new Intent(Intent.ACTION_SEND);
-        i.setType("application/zip");
-        i.putExtra(Intent.EXTRA_EMAIL, to);
-        i.putExtra(Intent.EXTRA_SUBJECT, subject);
-        i.putExtra(Intent.EXTRA_TEXT, body);
-        if (attachment != null) {
-            i.putExtra(Intent.EXTRA_STREAM, attachment);
-            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        }
-        // Mail apps only. The system can't be asked for that: the share sheet lists every app that
-        // takes a file, and a mailto: selector on ACTION_SEND came up empty on a Galaxy with Gmail
-        // and Outlook installed (Zomdroid). So: the apps that handle mailto: (the <queries> entry in
-        // the manifest makes them visible) and also take this ACTION_SEND (PayPal handles mailto:
-        // but sends nothing), one screen per app, started by component. Mail.ru has a screen that
-        // ignores the address and mails the player ("MailToMySelf"): screens named "self" are skipped.
-        android.content.pm.PackageManager pm = requireContext().getPackageManager();
-        List<android.content.pm.ResolveInfo> mail = pm.queryIntentActivities(
-                new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")), 0);
-        List<String> packages = new ArrayList<>();
-        List<android.content.ComponentName> targets = new ArrayList<>();
-        List<CharSequence> labels = new ArrayList<>();
-        List<android.graphics.drawable.Drawable> icons = new ArrayList<>();
-        for (android.content.pm.ResolveInfo r : mail) {
-            String pkg = r.activityInfo.packageName;
-            if (packages.contains(pkg)) continue;
-            android.content.ComponentName target = null;
-            for (android.content.pm.ResolveInfo s : pm.queryIntentActivities(new Intent(i).setPackage(pkg), 0)) {
-                if (s.activityInfo.name.toLowerCase(Locale.ROOT).contains("self")) continue;
-                target = new android.content.ComponentName(pkg, s.activityInfo.name);
-                break;
-            }
-            if (target == null) continue;
-            packages.add(pkg);
-            targets.add(target);
-            labels.add(r.activityInfo.applicationInfo.loadLabel(pm));
-            icons.add(r.activityInfo.applicationInfo.loadIcon(pm));
-        }
-        if (packages.isEmpty()) {
-            Toast.makeText(requireContext(), R.string.bug_report_no_mail_use_file, Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (packages.size() == 1) {
-            launchMail(i, targets.get(0));
-            return;
-        }
-        new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.bug_report_pick_mail)
-                .setAdapter(mailAppsAdapter(labels, icons), (d, w) -> launchMail(i, targets.get(w)))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    /** Rows of the mail app list: the app's icon, then its name, like the system's "Open with". */
-    private android.widget.ListAdapter mailAppsAdapter(List<CharSequence> labels,
-                                                      List<android.graphics.drawable.Drawable> icons) {
-        float dp = getResources().getDisplayMetrics().density;
-        return new ArrayAdapter<CharSequence>(requireContext(), android.R.layout.simple_list_item_1, labels) {
-            @NonNull @Override
-            public View getView(int pos, @Nullable View convert, @NonNull ViewGroup parent) {
-                TextView tv = (TextView) super.getView(pos, convert, parent);
-                android.graphics.drawable.Drawable d = icons.get(pos);
-                int size = Math.round(36 * dp);
-                d.setBounds(0, 0, size, size);
-                tv.setCompoundDrawablesRelative(d, null, null, null);
-                tv.setCompoundDrawablePadding(Math.round(16 * dp));
-                tv.setPaddingRelative(Math.round(24 * dp), tv.getPaddingTop(), tv.getPaddingEnd(), tv.getPaddingBottom());
-                return tv;
-            }
-        };
-    }
-
-    private void launchMail(Intent send, android.content.ComponentName target) {
+        String body = requireContext().createConfigurationContext(en).getString(R.string.bug_report_body, device(selected()));
+        Uri uri = Uri.parse(getString(R.string.bug_report_url)).buildUpon()
+                .appendQueryParameter("title", title)
+                .appendQueryParameter("body", body)
+                .build();
         try {
-            startActivity(new Intent(send).setComponent(target));
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (android.content.ActivityNotFoundException e) {
             Toast.makeText(requireContext(), R.string.bug_report_no_mail_use_file, Toast.LENGTH_LONG).show();
         }

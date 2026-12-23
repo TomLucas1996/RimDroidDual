@@ -369,7 +369,7 @@
     <string name="vk_compat_off">Выключено</string>
     <string name="vk_compat_hint">Включи, если картинка замирает на логотипе или в меню, а игра при этом продолжает работать. Картинка та же, Unity иначе собирает каждый кадр. Действует со следующего запуска.</string>
     <string name="release_notes_title">Что нового в v%1$s</string>
-    <string name="release_notes_body"><b>– Работает RimWorld 1.7.5026</b>\nСборки 5013 и новее снова запускаются. На 1.7 работает больше модов, в том числе Adaptive Storage.\n\n<b>– Обновления модов</b>\nЭкран модов: круглые стрелки проверяют мод, кнопка вверху — все сразу. Зелёная — обновление готово.\n\n<b>– Стройка одним пальцем на 1.6</b>\nКак на 1.7, на нативном движке.\n\n<b>– Кнопки двигаются прямо в игре</b>\nПодержите кнопку с глазом (V), перетащите, подержите ещё раз. Новое: тачпад и полоса прокрутки.\n\n<b>– Безопасный запуск</b>\nКарточка инстанса → ⋮ → Безопасный запуск: игра без ваших модов, чтобы отличить проблемы лаунчера от проблем модов.\n\n<i>Перед обновлением сделайте копию сохранений: нижнее меню → Импорт → Сохранения → Экспорт.</i></string>
+    <string name="release_notes_body"><b>– Первый выпуск RimDroid Dual</b>\nRimWorld 1.7 на двух экранах: игра сверху, весь интерфейс на нижнем экране. Сделано для AYN Thor.\n\n<b>– На основе RimDroid от udarmolota</b>\nПроблемы с этой версией? Отчёт об ошибке — в боковом меню.\n\n<i>Перед обновлением сделайте копию сохранений: нижнее меню → Импорт → Сохранения → Экспорт.</i></string>
     <string name="nav_mods">Моды</string>
     <string name="mods_active">Включённые (%1$d) — в порядке загрузки</string>
     <string name="mods_inactive">Выключенные (%1$d)</string>
@@ -478,18 +478,18 @@
     <string name="bug_report_group_instance">Игра</string>
     <string name="bug_report_pick_instance">Выберите игру…</string>
     <string name="bug_report_preparing">Готовлю отчёт…</string>
-    <string name="bug_report_group_email">Отправить по почте</string>
-    <string name="bug_report_steps">1. Выберите игру выше.\n2. Нажмите «Отправить по почте».\n3. В открывшемся списке выберите почтовое приложение (Gmail, Outlook…).\n4. Напишите пару слов о том, что случилось, и отправьте.</string>
-    <string name="bug_report_send_email">Отправить по почте</string>
+    <string name="bug_report_group_email">Сообщить на GitHub</string>
+    <string name="bug_report_steps">1. Выберите игру выше.\n2. Сохраните отчёт в файл (ниже).\n3. Нажмите «Открыть GitHub» и войдите (хватит бесплатного аккаунта).\n4. Напишите пару слов о том, что случилось, приложите файл и отправьте.</string>
+    <string name="bug_report_send_email">Открыть GitHub</string>
     <string name="bug_report_pick_mail">Отправить через</string>
-    <string name="bug_report_no_email_title">На устройстве нет почты?</string>
-    <string name="bug_report_no_email_text">Сохраните отчёт в файл и отправьте его с любого устройства на этот адрес. Приложите файл и напишите пару слов о том, что случилось.</string>
+    <string name="bug_report_no_email_title">Приложите логи</string>
+    <string name="bug_report_no_email_text">Сохраните отчёт в файл и приложите его к сообщению на GitHub. Сообщения на GitHub публичны, как и логи в файле. Этот адрес можно открыть и на другом устройстве.</string>
     <string name="bug_report_copy">Копировать</string>
     <string name="bug_report_copied">Адрес скопирован</string>
     <string name="bug_report_save_file">Сохранить отчёт в файл</string>
     <string name="bug_report_saved">Отчёт сохранён</string>
     <string name="bug_report_save_failed">Не удалось сохранить отчёт: %1$s</string>
-    <string name="bug_report_no_mail_use_file">На устройстве нет почтового приложения. Сохраните отчёт в файл и отправьте с другого устройства.</string>
+    <string name="bug_report_no_mail_use_file">На устройстве нет браузера. Откройте адрес на другом устройстве.</string>
 
     <!-- Update the game in place, with a backup (2026-11) -->
     <string name="update_menu">Обновить игру</string>

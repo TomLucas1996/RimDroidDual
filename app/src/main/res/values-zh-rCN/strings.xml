@@ -373,7 +373,7 @@
     <string name="vk_compat_off">关闭</string>
     <string name="vk_compat_hint">如果画面在标志或菜单处卡住而游戏仍在运行，请开启。画面相同，只是 Unity 构建每一帧的方式不同。下次启动生效。</string>
     <string name="release_notes_title">v%1$s 更新内容</string>
-    <string name="release_notes_body"><b>– RimWorld 1.7.5026 可以运行</b>\n5013 及更新的版本又能启动了。1.7 上更多模组可用，包括 Adaptive Storage。\n\n<b>– 模组更新</b>\n模组界面：圆形箭头检查单个模组，顶部按钮一次检查全部。变绿 = 有更新。\n\n<b>– 1.6 单指建造</b>\n与 1.7 相同，用于原生引擎。\n\n<b>– 在游戏中移动按钮</b>\n按住眼睛按钮（V），拖动，再按住一次结束。新增：触控板和滚动条。\n\n<b>– 安全启动</b>\n实例卡片 → ⋮ → 安全启动：不加载你的模组运行游戏，用来区分启动器问题和模组问题。\n\n<i>更新前请备份存档：底部栏 → 导入 → 存档 → 导出。</i></string>
+    <string name="release_notes_body"><b>– RimDroid Dual 首个版本</b>\n双屏运行 RimWorld 1.7：上屏显示游戏，下屏显示全部界面。为 AYN Thor 打造。\n\n<b>– 基于 udarmolota 的 RimDroid</b>\n此版本有问题？请使用侧边菜单中的错误报告。\n\n<i>更新前请备份存档：底部栏 → 导入 → 存档 → 导出。</i></string>
     <string name="nav_mods">模组</string>
     <string name="mods_active">已启用（%1$d）— 按加载顺序</string>
     <string name="mods_inactive">未启用（%1$d）</string>
@@ -482,18 +482,18 @@
     <string name="bug_report_group_instance">游戏</string>
     <string name="bug_report_pick_instance">选择游戏…</string>
     <string name="bug_report_preparing">正在准备报告…</string>
-    <string name="bug_report_group_email">通过邮件发送</string>
-    <string name="bug_report_steps">1. 在上方选择游戏。\n2. 点击“通过邮件发送”。\n3. 在打开的列表中选择邮件应用（Gmail、Outlook…）。\n4. 简单写几句发生了什么，然后发送。</string>
-    <string name="bug_report_send_email">通过邮件发送</string>
+    <string name="bug_report_group_email">在 GitHub 上报告</string>
+    <string name="bug_report_steps">1. 在上方选择游戏。\n2. 将报告保存为文件（见下方）。\n3. 点击“打开 GitHub”并登录（免费账号即可）。\n4. 简单写几句发生了什么，附上文件并提交。</string>
+    <string name="bug_report_send_email">打开 GitHub</string>
     <string name="bug_report_pick_mail">发送方式</string>
-    <string name="bug_report_no_email_title">设备上没有邮件应用？</string>
-    <string name="bug_report_no_email_text">将报告保存为文件，然后从任意设备发送到这个地址。附上文件，并简单写几句发生了什么。</string>
+    <string name="bug_report_no_email_title">附上日志</string>
+    <string name="bug_report_no_email_text">将报告保存为文件，并附到你的 GitHub 报告中。GitHub 上的报告是公开的，文件中的日志也是公开的。也可以在其他设备上打开这个地址。</string>
     <string name="bug_report_copy">复制</string>
     <string name="bug_report_copied">地址已复制</string>
     <string name="bug_report_save_file">将报告保存为文件</string>
     <string name="bug_report_saved">报告已保存</string>
     <string name="bug_report_save_failed">无法保存报告：%1$s</string>
-    <string name="bug_report_no_mail_use_file">此设备上没有找到邮件应用。请将报告保存为文件，然后从其他设备发送。</string>
+    <string name="bug_report_no_mail_use_file">此设备上没有找到浏览器。请在其他设备上打开该地址。</string>
 
     <!-- Update the game in place, with a backup (2026-11) -->
     <string name="update_menu">更新游戏</string>

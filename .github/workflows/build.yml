@@ -3,6 +3,7 @@ name: Build RimDroid APK
 on:
   push:
     branches: [ main, master, dev, native-engine, 'dual-screen*' ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
@@ -10,6 +11,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # a version tag drafts a release
 
     steps:
       - name: Checkout repository
@@ -130,24 +133,27 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ env.NDK_HOME }}
 
-      # The release key, with the lineage from the old AOSP test key, so a release installs over any
-      # earlier one (Android 9+, hence rotation from SDK 28). Pull requests get no secrets: unsigned.
+      # The release key (repository secrets). Without it (pull requests, forks) the APK keeps the debug
+      # signature, which is fine for testing; a version tag must have the key, or updates would break.
       - name: Sign Release APK
-        if: github.event_name != 'pull_request' && github.repository_owner == 'udarmolota'
+        if: github.event_name != 'pull_request'
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
-          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
-          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          SIGNING_KEY_ALIAS: rimdroid-dual
           APK: app/build/outputs/apk/release/rimdroid-release-${{ steps.app_version.outputs.name }}.apk
         run: |
+          set -euo pipefail
+          if [ -z "$SIGNING_KEY_BASE64" ]; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then echo "::error::No release key: add the SIGNING_* secrets"; exit 1; fi
+            echo "::notice::No release key set: the release APK is debug-signed"; exit 0
+          fi
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
           KEY="$RUNNER_TEMP/release.p12"
           echo "$SIGNING_KEY_BASE64" | base64 -d > "$KEY"
           "$BT/apksigner" sign --ks "$KEY" --ks-type PKCS12 --ks-key-alias "$SIGNING_KEY_ALIAS" \
-            --ks-pass env:SIGNING_STORE_PASSWORD --key-pass env:SIGNING_KEY_PASSWORD \
-            --lineage tools/signing/rimdroid.lineage --rotation-min-sdk-version 28 \
-            --v1-signing-enabled false --v2-signing-enabled false --v3-signing-enabled true "$APK"
+            --ks-pass env:SIGNING_STORE_PASSWORD \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled true "$APK"
           rm -f "$KEY"
           "$BT/apksigner" verify --print-certs --min-sdk-version 30 "$APK"
 
@@ -157,3 +163,16 @@ jobs:
           name: rimdroid-release-${{ steps.app_version.outputs.name }}
           path: app/build/outputs/apk/release/rimdroid-release-${{ steps.app_version.outputs.name }}.apk
           retention-days: 30
+
+      # A tag such as v1.0.0 drafts a release with the signed APK; it goes public when published by hand.
+      - name: Draft the GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.app_version.outputs.name }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          cp "app/build/outputs/apk/release/rimdroid-release-$VERSION.apk" "RimDroidDual-$VERSION.apk"
+          gh release create "$GITHUB_REF_NAME" "RimDroidDual-$VERSION.apk" --draft --verify-tag \
+            --title "RimDroid Dual $VERSION" --notes-file "docs/releases/$VERSION.md"

@@ -1,17 +1,30 @@
-# RimDroidDual
+# RimDroid Dual
 
-**RimDroidDual** is a fork of [RimDroid](https://github.com/udarmolota/RimDroid) by
-[udarmolota](https://github.com/udarmolota) for **dual-screen Android handhelds** such as the
-**AYN Thor**. The game runs on the top screen with no UI on it; the whole game UI is rebuilt natively
-on the bottom screen and laid out for touch and controller.
+**Play RimWorld on a dual-screen Android handheld.** The game runs on the top screen with nothing in
+the way, and its whole interface sits on the bottom screen, made for touch and controller. Built for
+the **AYN Thor** and **RimWorld 1.7**.
+
+### ➡️ [Download the app](https://github.com/TomLucas1996/RimDroidDual/releases) · 📖 [Setup guide for beginners](docs/SETUP.md) · 🐞 [Report a problem](https://github.com/TomLucas1996/RimDroidDual/issues)
+
+> [!IMPORTANT]
+> The game itself is **not included**. You need your own copy of RimWorld on Steam or GOG; the app can
+> download it from your account.
 
 > [!NOTE]
-> Everything else (installing RimWorld, mods, renderer settings) works as in RimDroid. Its README
-> is kept in [docs/RIMDROID_README.md](docs/RIMDROID_README.md).
+> Built and tested on an AYN Thor with RimWorld 1.7.5. Other dual-screen Android devices may work but
+> are untested. RimWorld 1.5 and 1.6 start as in RimDroid, without the new bottom-screen interface.
 
-> [!WARNING]
-> Work in progress. Built and tested on an AYN Thor with **RimWorld 1.7.5** (the native .NET engine).
-> Other devices with a second screen should work but are untested.
+RimDroid Dual is a fork of [RimDroid](https://github.com/udarmolota/RimDroid) by
+[udarmolota](https://github.com/udarmolota), who built the launcher that makes RimWorld run on Android.
+This fork adds the second screen. It installs next to RimDroid, with its own games and saves.
+
+## Quick start
+
+1. Download the `.apk` file from [Releases](https://github.com/TomLucas1996/RimDroidDual/releases) on your device and open it to install.
+2. In the app, tap **Game**, choose **RimWorld 1.7**, sign in to Steam and tap **Download**.
+3. Tap **Create an instance**, then **▶** on its card.
+
+Step by step, with GOG and help for common problems: **[Setup guide](docs/SETUP.md)**.
 
 ## What the bottom screen shows
 
@@ -56,6 +69,11 @@ The closest camera zoom can be set there too.
 Cursor speed, acceleration and deadzone are set in Options. The earlier RimDroid layout (triggers as
 mouse buttons) can still be chosen there.
 
+## Problems and ideas
+
+Open an [issue](https://github.com/TomLucas1996/RimDroidDual/issues), or use **Report a bug** in the
+app's side menu. Please report problems with RimDroid Dual here and not to the original RimDroid.
+
 ## How it works
 
 - **Game side:** `tools/rimworld17/dualbridge` is a .NET startup hook loaded into the game. It reads
@@ -63,7 +81,7 @@ mouse buttons) can still be chosen there.
   it as JSON lines over a local TCP socket (127.0.0.1, token-protected) and runs the commands that
   come back on the game's thread. No game files are changed.
 - **App side:** `app/src/main/java/com/rimdroid/dual` draws the bottom screen as an Android
-  `Presentation` with native views (`DualUiView`, `DualPanelView`, `DualStorageView`,
+  `Presentation` with native views (`DualUiView`, `DualPanelView`, `DualStorageView`, `DualBillsView`,
   `ResearchGraphView`) and talks to the bridge (`DualUiClient`).
 - **Controller:** `app/src/main/java/com/rimdroid/input` (`GamepadHandler`, `GamepadTuning`).
 
@@ -75,7 +93,7 @@ As RimDroid: the GitHub Actions workflow builds the APK, the bridge included
 ## Credits & license
 
 - [RimDroid](https://github.com/udarmolota/RimDroid) by udarmolota: the launcher this fork is built
-  on, and all of its third-party sources (listed in its README and in [NOTICE](NOTICE)).
+  on (you can support its author on [Ko-Fi](https://ko-fi.com/udarmolota)), and all of its third-party sources (listed in its README and in [NOTICE](NOTICE)).
 - RimWorld is © Ludeon Studios. This project is not affiliated with or endorsed by Ludeon Studios;
   you need your own copy of the game.
 

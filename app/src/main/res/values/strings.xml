@@ -123,7 +123,7 @@ In the cloud: %2$s
          only, like the release notes it is cut from. Read with getText, so <b>/<i> are kept; keep it on
          one line, because a line break inside a string resource turns into a leading space. -->
     <string name="release_notes_title">What\'s new in v%1$s</string>
-    <string name="release_notes_body"><b>– RimWorld 1.7.5026 works</b>\nBuilds 5013 and newer start again. More 1.7 mods work, Adaptive Storage too.\n\n<b>– Mod updates</b>\nMods screen: tap the round arrows to check a mod, or the top button to check them all. Green = update ready.\n\n<b>– Build with one finger on 1.6</b>\nSame as on 1.7, on the native engine.\n\n<b>– Move buttons in the game</b>\nHold the eye button (V), drag, hold it again. New: a touchpad and a scroll bar.\n\n<b>– Safe start</b>\nInstance card → ⋮ → Safe start: the game without your mods, to tell launcher problems from mod problems.\n\n<i>Before updating, back up your saves: bottom bar → Import → Saves → Export.</i></string>
+    <string name="release_notes_body"><b>– First release of RimDroid Dual</b>\nRimWorld 1.7 on two screens: the game on top, its whole interface on the bottom screen. Built for the AYN Thor.\n\n<b>– On the bottom screen</b>\nBuild menu, colonists, work priorities, research, storage, bills, messages, quests and more.\n\n<b>– Made for the controller</b>\nY switches tabs, B goes back, R3 gives orders. The full list is on GitHub.\n\n<b>– Based on RimDroid by udarmolota</b>\nProblems with this version? Side menu → Report a bug.\n\n<i>Before updating, back up your saves: bottom bar → Import → Saves → Export.</i></string>
     <!-- Drawer footer icon labels (accessibility) -->
     <string name="link_x">RimDroid on X</string>
     <string name="link_reddit">RimDroid on Reddit</string>
@@ -138,15 +138,15 @@ In the cloud: %2$s
     <!-- Cross-promo dialog for the sibling launcher. -->
     <string name="zomdroid_dialog_message">Zomdroid runs Project Zomboid on Android, the same way this launcher runs RimWorld. Same author, same approach.\n\nhttps://github.com/udarmolota/Zomdroid/releases</string>
     <string name="zomdroid_url" translatable="false">https://github.com/udarmolota/Zomdroid/releases</string>
-    <!-- Bug report email. Number = the tap date as ddMMyyyy, filled at runtime. -->
-    <string name="bug_report_email" translatable="false">210478@mail.ru</string>
-    <string name="bug_report_subject">RIMDROID REPORT %1$s</string>
+    <!-- Bug reports go to this fork's GitHub issues. Number = the tap date as ddMMyyyy, filled at runtime. -->
+    <string name="bug_report_url" translatable="false">https://github.com/TomLucas1996/RimDroidDual/issues/new</string>
+    <string name="bug_report_subject">RimDroid Dual report %1$s</string>
     <string name="bug_report_body">Hi, I have a new bug report.\n\nDescription: \n\n\n---\n%1$s</string>
     <!-- Support dialog (heart icon). ko-fi link is made clickable at runtime. -->
     <string name="donate_title">Support development</string>
     <string name="donate_message">Enjoying RimDroid and want to support it?\n\nMade and maintained by: ko-fi.com/udarmolota\n\nEvery bit helps keep the work going. Thank you! ❤</string>
     <!-- External links. url_x carries what url_reddit used to. -->
-    <string name="url_github_releases" translatable="false">https://github.com/udarmolota/rimdroid/releases</string>
+    <string name="url_github_releases" translatable="false">https://github.com/TomLucas1996/RimDroidDual/releases</string>
     <string name="url_x" translatable="false">https://x.com/rimdroid</string>
     <string name="url_reddit_sub" translatable="false">https://www.reddit.com/r/rimdroid/</string>
     <string name="on_screen_controls">On-screen controls</string>
@@ -503,18 +503,18 @@ In the cloud: %2$s
     <string name="bug_report_group_instance">Game</string>
     <string name="bug_report_pick_instance">Choose the game…</string>
     <string name="bug_report_preparing">Preparing the report…</string>
-    <string name="bug_report_group_email">Send by email</string>
-    <string name="bug_report_steps">1. Choose the game above.\n2. Tap Send by email.\n3. In the list that opens, pick your mail app (Gmail, Outlook…).\n4. Write a few words about what happened and send.</string>
-    <string name="bug_report_send_email">Send by email</string>
+    <string name="bug_report_group_email">Report on GitHub</string>
+    <string name="bug_report_steps">1. Choose the game above.\n2. Save the report to a file (below).\n3. Tap Open GitHub and sign in (a free account is enough).\n4. Write a few words about what happened, attach the file and submit.</string>
+    <string name="bug_report_send_email">Open GitHub</string>
     <string name="bug_report_pick_mail">Send with</string>
-    <string name="bug_report_no_email_title">No email app on this device?</string>
-    <string name="bug_report_no_email_text">Save the report to a file, then send it from any device to this address. Attach the file and write a few words about what happened.</string>
+    <string name="bug_report_no_email_title">Attach the logs</string>
+    <string name="bug_report_no_email_text">Save the report to a file and attach it to your GitHub report. GitHub reports are public, and so are the logs in the file. You can also open this address on another device.</string>
     <string name="bug_report_copy">Copy</string>
     <string name="bug_report_copied">Address copied</string>
     <string name="bug_report_save_file">Save report to a file</string>
     <string name="bug_report_saved">Report saved</string>
     <string name="bug_report_save_failed">Could not save the report: %1$s</string>
-    <string name="bug_report_no_mail_use_file">No email app found on this device. Save the report to a file and send it from another device.</string>
+    <string name="bug_report_no_mail_use_file">No browser found on this device. Open the address on another device.</string>
 
     <!-- Update the game in place, with a backup (2026-11) -->
     <string name="update_menu">Update the game</string>

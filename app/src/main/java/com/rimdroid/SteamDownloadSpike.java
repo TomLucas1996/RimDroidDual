@@ -94,7 +94,7 @@ public class SteamDownloadSpike implements Runnable, IDownloadListener, Cancella
     private static final long RIMWORLD_1_7_KNOWN_GOOD_MANIFEST = 5956968933390295464L;   // 1.7.5026 rev1164
     private static final long RIMWORLD_1_7_KNOWN_GOOD_BUILD = 27067620L;
     private static final String KNOWN_GOOD_URL =
-            "https://raw.githubusercontent.com/udarmolota/RimDroid/master/downloads/known_good.json";
+            "https://raw.githubusercontent.com/TomLucas1996/RimDroidDual/master/downloads/known_good.json";
 
     /**
      * 1.6 DLC pinned like the game, keyed by the DLC's Linux DEPOT id under the base app 294100
