@@ -118,7 +118,7 @@ En la nube: %2$s
     <string name="bug_report_body">Hola, tengo un nuevo reporte de error.\n\nDescripción: \n\n\n---\n%1$s</string>
     <!-- Support dialog (heart icon). ko-fi link is made clickable at runtime. -->
     <string name="donate_title">Apoyar el desarrollo</string>
-    <string name="donate_message">¿Te gusta RimDroid y quieres apoyarlo?\n\nCreado y mantenido por: ko-fi.com/udarmolota\n\nCada aporte ayuda a que el trabajo siga adelante. ¡Gracias! ❤</string>
+    <string name="donate_message">¿Te gusta RimDroid Dual? Un café (o unos tokens de Claude) ayuda a que siga adelante:\nhttps://paypal.me/TomLucas96\n\nRimDroid, la base de esta app, es obra de udarmolota:\nhttps://ko-fi.com/udarmolota\n\n¡Gracias! ❤</string>
     <string name="on_screen_controls">Controles en pantalla</string>
     <string name="edit_controls">Editar controles en pantalla</string>
     <string name="editor_bg_set">Fondo</string>

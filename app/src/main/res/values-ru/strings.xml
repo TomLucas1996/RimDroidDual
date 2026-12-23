@@ -123,7 +123,7 @@
     <string name="bug_report_subject">RIMDROID REPORT %1$s</string>
     <string name="bug_report_body">Hi, I have a new bug report.\n\nDescription: \n\n\n---\n%1$s</string>
     <string name="donate_title">Поддержать разработку</string>
-    <string name="donate_message">Нравится RimDroid и хочешь поддержать?\n\nДелаю и поддерживаю: ko-fi.com/udarmolota\n\nЛюбая помощь помогает продолжать работу. Спасибо! ❤</string>
+    <string name="donate_message">Нравится RimDroid Dual? Чашка кофе (или немного токенов Claude) помогает проекту:\nhttps://paypal.me/TomLucas96\n\nRimDroid, на котором основано приложение, делает udarmolota:\nhttps://ko-fi.com/udarmolota\n\nСпасибо! ❤</string>
     <string name="on_screen_controls">Экранное управление</string>
     <string name="edit_controls">Редактировать экранные кнопки</string>
     <string name="editor_bg_set">Фон</string>

@@ -119,7 +119,7 @@
     <string name="bug_report_body">你好，我要报告一个新问题。\n\n描述：\n\n\n---\n%1$s</string>
     <!-- Support dialog (heart icon). ko-fi link is made clickable at runtime. -->
     <string name="donate_title">支持开发</string>
-    <string name="donate_message">喜欢 RimDroid，想支持一下？\n\n作者与维护者：ko-fi.com/udarmolota\n\n每一份支持都能让项目继续走下去。谢谢！❤</string>
+    <string name="donate_message">喜欢 RimDroid Dual？一杯咖啡（或一些 Claude token）能让项目继续：\nhttps://paypal.me/TomLucas96\n\n本应用基于 udarmolota 制作的 RimDroid：\nhttps://ko-fi.com/udarmolota\n\n谢谢！❤</string>
     <string name="on_screen_controls">屏幕控件</string>
     <string name="edit_controls">编辑屏幕控件</string>
     <string name="editor_bg_set">背景</string>

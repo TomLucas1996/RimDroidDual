@@ -4,7 +4,7 @@
 the way, and its whole interface sits on the bottom screen, made for touch and controller. Built for
 the **AYN Thor** and **RimWorld 1.7**.
 
-### ➡️ [Download the app](https://github.com/TomLucas1996/RimDroidDual/releases) · 📖 [Setup guide for beginners](docs/SETUP.md) · 🐞 [Report a problem](https://github.com/TomLucas1996/RimDroidDual/issues)
+### ➡️ [Download the app](https://github.com/TomLucas1996/RimDroidDual/releases) · 📖 [Setup guide for beginners](docs/SETUP.md) · 🐞 [Report a problem](https://github.com/TomLucas1996/RimDroidDual/issues) · ☕ [Donate](https://paypal.me/TomLucas96)
 
 > [!IMPORTANT]
 > The game itself is **not included**. You need your own copy of RimWorld on Steam or GOG; the app can
@@ -74,6 +74,14 @@ mouse buttons) can still be chosen there.
 Open an [issue](https://github.com/TomLucas1996/RimDroidDual/issues), or use **Report a bug** in the
 app's side menu. Please report problems with RimDroid Dual here and not to the original RimDroid.
 
+## Support the project
+
+RimDroid Dual is free, with no ads. If you enjoy it, you can chip in for a coffee or some Claude tokens 🙂
+
+[![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070BA?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/TomLucas96)
+
+The launcher underneath is the work of udarmolota, whom you can support on [Ko-Fi](https://ko-fi.com/udarmolota).
+
 ## How it works
 
 - **Game side:** `tools/rimworld17/dualbridge` is a .NET startup hook loaded into the game. It reads
@@ -93,7 +101,7 @@ As RimDroid: the GitHub Actions workflow builds the APK, the bridge included
 ## Credits & license
 
 - [RimDroid](https://github.com/udarmolota/RimDroid) by udarmolota: the launcher this fork is built
-  on (you can support its author on [Ko-Fi](https://ko-fi.com/udarmolota)), and all of its third-party sources (listed in its README and in [NOTICE](NOTICE)).
+  on, and all of its third-party sources (listed in its README and in [NOTICE](NOTICE)).
 - RimWorld is © Ludeon Studios. This project is not affiliated with or endorsed by Ludeon Studios;
   you need your own copy of the game.
 
