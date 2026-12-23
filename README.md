@@ -23,6 +23,8 @@ on the bottom screen and laid out for touch and controller.
   - a colonist: their commands in one row, their info below (needs, skills, health …)
   - a stockpile or shelf: its commands, and its storage settings below (priority, hit points,
     quality, the tree of what it may store)
+  - a work table: its commands, and its bills below (add, repeat mode, count, pause, order, delete;
+    Details opens the game's own dialog on the top screen)
   - anything else: its commands as tiles
 - **Research:** the research tree as a graph, scrollable both ways
 - **Float menus and dialogs** (right-click options, events, quests) as lists
