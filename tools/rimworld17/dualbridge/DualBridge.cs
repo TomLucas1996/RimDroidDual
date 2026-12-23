@@ -518,6 +518,8 @@ internal static partial class DualBridge
         if (string.IsNullOrEmpty(desc)) try { desc = t.GetField("defaultDesc", All)?.GetValue(g)?.ToString(); } catch { }
         try { disabled = t.GetField("disabled", All)?.GetValue(g) is bool d && d; } catch { }
         try { reason = t.GetField("disabledReason", All)?.GetValue(g)?.ToString(); } catch { }
+        // A weapon's attack command has no label or icon of its own: the game draws the weapon.
+        if (string.IsNullOrEmpty(label)) label = Label(Mem(Mem(g, "ownerThing"), "def"));
         if (string.IsNullOrEmpty(label))
         {
             label = !string.IsNullOrEmpty(desc) ? FirstLine(desc) : t.Name;
@@ -956,7 +958,8 @@ internal static partial class DualBridge
             FieldInfo f = t.GetField("icon", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
             if (f != null) { try { object v = f.GetValue(o); if (v != null) return v; } catch { } break; }
         }
-        try { return o.GetType().GetProperty("Icon", All)?.GetValue(o); } catch { return null; }
+        try { object v = o.GetType().GetProperty("Icon", All)?.GetValue(o); if (v != null) return v; } catch { }
+        return Mem(Mem(Mem(o, "ownerThing"), "def"), "uiIcon");
     }
 
     static void WriteIcon(Utf8JsonWriter w, object o)
