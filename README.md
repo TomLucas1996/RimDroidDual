@@ -21,6 +21,9 @@ the **AYN Thor** and **RimWorld 1.7**.
 > [!NOTE]
 > Built and tested on an AYN Thor with RimWorld 1.7.5. Other dual-screen Android devices may work but
 > are untested. RimWorld 1.5 and 1.6 start as in RimDroid, without the new bottom-screen interface.
+>
+> So far I have only tested the **base game**. I don't own any of the expansions (DLC) yet, so I can't say
+> how well they work. If you try one, please [tell me how it went](https://github.com/TomLucas1996/RimDroidDual/issues).
 
 RimDroid Dual is a fork of [RimDroid](https://github.com/udarmolota/RimDroid) by
 [udarmolota](https://github.com/udarmolota), who built the launcher that makes RimWorld run on Android.
@@ -102,6 +105,7 @@ app's side menu. Please report problems with RimDroid Dual here and not to the o
 ## Support the project
 
 RimDroid Dual is free, with no ads. If you enjoy it, you can chip in for a coffee or some Claude tokens 🙂
+Donations also go towards buying the RimWorld expansions, so I can test and support them.
 
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-0070BA?style=for-the-badge&logo=paypal&logoColor=white)](https://paypal.me/TomLucas96)
 
